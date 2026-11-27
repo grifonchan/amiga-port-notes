@@ -190,15 +190,17 @@ measurements and the history are in its `docs/LIVELLO5.md`.
 - **Own the blitter** (OwnBlitter + WaitBlit) every time the game takes the machine back after giving it to
   the system (loads), and DisownBlitter after Permit: without it a system blit (Workbench, layers, trackdisk
   decoding) could be in flight or queued when the game starts its own. This is the documented way and costs
-  nothing, but in Cadash it was **not** shown to cause anything: the Workbench crash it was first blamed for
-  had another cause (next item).
+  nothing, but in Cadash it was **not** shown to cause anything (the Workbench crash it was first blamed for
+  is still being investigated; see the next item for one cause found so far).
 - **Leave the system enough free memory when a file cache takes "all the fast RAM"**: Cadash allocated
   AvailMem(FAST|LARGEST) minus 256 KB for its cache before taking over. From a Shell that was fine; started
   from the Workbench icon, the system (Workbench, intuition, DOS buffers) ran out of memory while the game was
   still loading with the system running, and the machine died with random Software Failure codes
   (`8000 0003`, `80F8 1682`) and rebooted (low-memory vectors back to their ROM values). Reproduced in Amiberry
-  with a full Workbench 3.2 and the icon double-clicked; with 1 MB left free the crash went away. Size the
-  reserve for a running Workbench, not for a bare Shell.
+  with a full Workbench 3.2, 8 MB fast and the icon double-clicked; with 1 MB left free that crash went away.
+  Size the reserve for a running Workbench, not for a bare Shell. **Not the whole story**: the same game
+  still crashes from the Workbench on a PiStorm with 1.7 GB fast, where the cache cannot starve the system,
+  so at least one other Workbench-only cause remains (under investigation, 2026-11-27).
 - **A time base built as `(vblank_count & 255) * lines + beam_line`** jumps back every 256 frames: 16-bit
   differences then looked like a 780-line frame and switched the game to half rate every 4.3 s. Make the
   counter continuous (e.g. `line*k + vb_count*lines*k`, wrapping only at 16 bits).
