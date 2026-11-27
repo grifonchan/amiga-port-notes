@@ -161,3 +161,52 @@ Psychic 5 repository (`vibechic5`, branch `v2-proto`, folder `game/`).
 - Clobbered registers after a helper call (a `bsr` that sets d0) silently
   aborted a sequence; reload loop variables after calls.
 - `pkill -f PATTERN` matches the shell running it: use exact PIDs.
+
+## 8. More lessons from the Cadash port (A1200 AGA, 7 planes, NTSC 60 Hz)
+
+Code cited is in the Cadash repository (`vibedash-code`, branch `lavoro-t230`, folder `amiga/proto/`); the
+measurements and the history are in its `docs/LIVELLO5.md`.
+
+- **A one-vblank glitch is invisible to one screenshot per logic step**: pausing the emulator after each frame
+  counter change and shooting showed clean frames, while the user saw a corrupted frame at every door. Take
+  screenshots as fast as the IPC allows **without pausing** (about 115 per second in Amiberry, more than the
+  60 vblanks) and score each distinct image against its neighbours (best vertical shift) to find the outlier.
+- **Too many copper MOVEs on one line**: with 7 planes fetching, about 34 MOVEs (sprite pointers + HUD colours)
+  placed from mid-line did not finish before the next line, so the 14 MOVEs of the ring wrap that followed
+  landed past the line's start and the upper planes stayed shifted down to the bottom of the screen for that
+  frame. It happened only when the buffer's vertical wrap fell on the HUD line (one camera height). Spread
+  events that may coincide over two lines (colours one line earlier). `bg16.s` `hs_cop`.
+- **Copper list switch racing the vertical blank**: write the "list to show" variable **before** COP1LC (a
+  VERTB between the two put the old list back), and after the switch check the beam line: if VERTB already
+  passed, either restart the copper (COPJMP1) while still above the display window, or wait for the next
+  frame and repeat a clean one. Otherwise the double buffer hands the still-displayed buffer to the next
+  frame's drawing and objects show half-redrawn for one vblank. `proto.s` `cop_switch`, `-DSWLATEOLD`.
+- **Waiting for an exact beam line misses it** when an interrupt longer than a line runs there (a music
+  timer starting a note and copying sample data took 8-24 lines on ~10% of frames): the loop finished in time
+  but waited a whole extra frame. More than half the "lost" frames of normal levels were these. Accept the
+  switch until a few lines into the next frame, or keep long work out of interrupts. `-DLATESW` (prototype).
+- **Long work inside a high-priority interrupt also stalls the blit queue** run by the blitter-finished
+  interrupt (level 3 below the level-6 CIA music): copying samples in the CIA interrupt froze the blitter.
+- **Own the blitter** (OwnBlitter + WaitBlit) every time the game takes the machine back after giving it to
+  the system (loads): without it a system blit (Workbench, layers, trackdisk decoding) could be in flight or
+  queued; a blit cut in half writes chip at random, i.e. exec's memory list -> alert `0100000C`
+  (AN_MemoryInsane), much more likely with the Workbench screen open. DisownBlitter after Permit.
+- **A time base built as `(vblank_count & 255) * lines + beam_line`** jumps back every 256 frames: 16-bit
+  differences then looked like a 780-line frame and switched the game to half rate every 4.3 s. Make the
+  counter continuous (e.g. `line*k + vb_count*lines*k`, wrapping only at 16 bits).
+- **A half-rate wait that never waited**: "wait until vb_count differs from the value saved at the switch" does
+  nothing if the switch (and the save) happens at a line just before the VERTB: the count is already past when
+  the next loop ends. Check with a per-frame histogram that the mode really changes frame times.
+- **Simulate a Workbench start in the emulator** without a Workbench: a small program that LoadSegs the game,
+  CreateNewProc (NP_Seglist, NP_StackSize 4096, NP_Cli FALSE), PutMsg a WBStartup (sm_ArgList with a lock of
+  the folder and the name) to the new process' pr_MsgPort, waits for the reply and UnLoadSegs, then prints
+  a line. Put it in the startup-sequence followed by a memory check (AvailMem largest chip/fast: exec checks
+  its list and alerts if corrupted).
+- **Keep the display off until the first real frame** at start-up (bitplane and sprite DMA off until the
+  title screen enables them): otherwise one or two frames show whatever the first draw left in the buffers.
+- **"LOADING" only when a file really comes from disk**: check the file cache for every file the load will
+  read before opening the message; with everything in fast RAM (PiStorm) the passage stays plain black.
+- **Spread margin tiles by blitter load**: estimate the frame's blit load from the objects to restore and draw
+  and, above a threshold, draw the off-screen margin tiles in the next frame (the visible ones always now).
+- **Large-memory Amiga accelerators (PiStorm)** are worth emulating with a fast CPU and a large Z3 fast area
+  for tests; cache files in fast RAM sized by AvailMem and free the caches at exit.
