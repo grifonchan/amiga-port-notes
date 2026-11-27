@@ -188,9 +188,17 @@ measurements and the history are in its `docs/LIVELLO5.md`.
 - **Long work inside a high-priority interrupt also stalls the blit queue** run by the blitter-finished
   interrupt (level 3 below the level-6 CIA music): copying samples in the CIA interrupt froze the blitter.
 - **Own the blitter** (OwnBlitter + WaitBlit) every time the game takes the machine back after giving it to
-  the system (loads): without it a system blit (Workbench, layers, trackdisk decoding) could be in flight or
-  queued; a blit cut in half writes chip at random, i.e. exec's memory list -> alert `0100000C`
-  (AN_MemoryInsane), much more likely with the Workbench screen open. DisownBlitter after Permit.
+  the system (loads), and DisownBlitter after Permit: without it a system blit (Workbench, layers, trackdisk
+  decoding) could be in flight or queued when the game starts its own. This is the documented way and costs
+  nothing, but in Cadash it was **not** shown to cause anything: the Workbench crash it was first blamed for
+  had another cause (next item).
+- **Leave the system enough free memory when a file cache takes "all the fast RAM"**: Cadash allocated
+  AvailMem(FAST|LARGEST) minus 256 KB for its cache before taking over. From a Shell that was fine; started
+  from the Workbench icon, the system (Workbench, intuition, DOS buffers) ran out of memory while the game was
+  still loading with the system running, and the machine died with random Software Failure codes
+  (`8000 0003`, `80F8 1682`) and rebooted (low-memory vectors back to their ROM values). Reproduced in Amiberry
+  with a full Workbench 3.2 and the icon double-clicked; with 1 MB left free the crash went away. Size the
+  reserve for a running Workbench, not for a bare Shell.
 - **A time base built as `(vblank_count & 255) * lines + beam_line`** jumps back every 256 frames: 16-bit
   differences then looked like a 780-line frame and switched the game to half rate every 4.3 s. Make the
   counter continuous (e.g. `line*k + vb_count*lines*k`, wrapping only at 16 bits).
