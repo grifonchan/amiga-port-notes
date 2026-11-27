@@ -131,6 +131,35 @@ Psychic 5 repository (`vibechic5`, branch `v2-proto`, folder `game/`).
 - Do not write into low chip memory (a mailbox at $3C0 reaches past $400)
   once the system is running again.
 
+### Real hardware vs Amiberry (A1200 with a PiStorm, 2026-11-28)
+
+Things that worked in Amiberry and failed on the real machine:
+
+- **OS calls may change d0, d1, a0, a1**: load an argument register
+  *after* the previous call. `move.l wa_Lock,d1` before `OpenLibrary`, then
+  `CurrentDir(d1)`: Amiberry's Kickstart kept d1, the real one did not;
+  CurrentDir got garbage and the first file Open hung (the game sat on
+  its chip RAM, never started). Worth a scan: every `jsr _LVO` whose
+  argument registers were set before an earlier `jsr`.
+- **Wait for the whole blit queue before giving the machine back**, not
+  only the blit running: a fast CPU (PiStorm) reaches the DMA / interrupt
+  off with blits still queued, which never run (screens drawn just before
+  a disk read stayed uncleared).
+- **Level 6 (EXTER) is shared**: if the game owns the level 6 vector (for
+  CIA-B timer A), other devices may assert INT6 too (RTG drivers once the
+  Workbench is up). Clearing INTREQ does not release a device's line: the
+  interrupt comes back for ever, lower levels (vertical blank) starve and
+  the game freezes. After serving the CIA-B, if INTREQR's EXTER is still
+  set, jump to the saved system handler (`move.l old,-(sp); rts`, the
+  registers restored) so it serves its device.
+- A machine with lots of RAM takes different code paths (preloading
+  everything): test that profile too (Amiberry: 32-bit 68020 + Zorro III
+  RAM, PAL), and remember that `sys_free` turning DMA off also stops
+  audio DMA: start Paula again when taking the machine back.
+- A PAL WAIT on line 255 must not be followed by `$FFDF`: the MOVEs after
+  a `WAIT 255,$DF` run into line 256 (VPOS low byte 0) and the `$FFDF`
+  WAIT then holds the copper to the next frame.
+
 ## 6. Tooling that paid off
 
 - **Amiberry headless** (Xvfb, IPC socket): read / write memory, send keys,
