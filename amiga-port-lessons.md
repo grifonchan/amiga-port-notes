@@ -188,30 +188,30 @@ measurements and the history are in its `docs/LIVELLO5.md`.
 - **Long work inside a high-priority interrupt also stalls the blit queue** run by the blitter-finished
   interrupt (level 3 below the level-6 CIA music): copying samples in the CIA interrupt froze the blitter.
 - **Own the blitter** (OwnBlitter + WaitBlit) every time the game takes the machine back after giving it to
-  the system (loads), and DisownBlitter after Permit: without it a system blit (Workbench, layers, trackdisk
-  decoding) could be in flight or queued when the game starts its own. This is the documented way and costs
-  nothing, but in Cadash it was **not** shown to cause anything (the Workbench crash it was first blamed for
-  is still being investigated; see the next item for one cause found so far).
-- **Leave the system enough free memory when a file cache takes "all the fast RAM"**: Cadash allocated
-  AvailMem(FAST|LARGEST) minus 256 KB for its cache before taking over. From a Shell that was fine; started
-  from the Workbench icon, the system (Workbench, intuition, DOS buffers) ran out of memory while the game was
-  still loading with the system running, and the machine died with random Software Failure codes
-  (`8000 0003`, `80F8 1682`) and rebooted (low-memory vectors back to their ROM values). Reproduced in Amiberry
-  with a full Workbench 3.2, 8 MB fast and the icon double-clicked; with 1 MB left free that crash went away.
-  Size the reserve for a running Workbench, not for a bare Shell. **Not the whole story**: the same game
-  still crashes from the Workbench on a PiStorm with 1.7 GB fast, where the cache cannot starve the system,
-  so at least one other Workbench-only cause remains (under investigation, 2026-11-27).
+  the system (loads), and DisownBlitter after Permit: the documented way, costs nothing. In Cadash it was
+  **not** the cause of the Workbench crash it was first blamed for (next item).
+- **Started from the Workbench icon, CurrentDir to `sm_ArgList[0].wa_Lock` before opening any file** (section 5
+  says it; Cadash forgot it). Without it the process' current directory is not the icon's: every relative
+  `Open`/`Lock` failed (66 of 66 files, IoErr 205) and the game went on without data: black screen after the
+  loading message, a main loop at one turn a second, random writes and Software Failures with changing codes
+  (`8000 0003`, `80F8 1682`) and reboots, on a real A1200, on a PiStorm with 1.7 GB and in Amiberry; from a Shell
+  everything worked. Misleading clues on the way: a smaller memory reserve for the file cache seemed to cause
+  the crash (it only moved the memory layout), and a home-made WBStartup launcher did not show the bug because
+  CreateNewProc copies the launcher's current directory. **Test Workbench starts with a real Workbench** (an
+  emulated Workbench disk, the icon double-clicked with the emulator's relative mouse moves). Also check that the
+  game fails cleanly (message and exit) when its data directory is missing, instead of running without data.
+- **Leave the system some fast RAM when a file cache takes "all the free memory"**: Cadash keeps 512 KB free for
+  a Workbench that is running (256 KB was enough in tests, kept as margin).
 - **A time base built as `(vblank_count & 255) * lines + beam_line`** jumps back every 256 frames: 16-bit
   differences then looked like a 780-line frame and switched the game to half rate every 4.3 s. Make the
   counter continuous (e.g. `line*k + vb_count*lines*k`, wrapping only at 16 bits).
 - **A half-rate wait that never waited**: "wait until vb_count differs from the value saved at the switch" does
   nothing if the switch (and the save) happens at a line just before the VERTB: the count is already past when
   the next loop ends. Check with a per-frame histogram that the mode really changes frame times.
-- **Simulate a Workbench start in the emulator** without a Workbench: a small program that LoadSegs the game,
-  CreateNewProc (NP_Seglist, NP_StackSize 4096, NP_Cli FALSE), PutMsg a WBStartup (sm_ArgList with a lock of
-  the folder and the name) to the new process' pr_MsgPort, waits for the reply and UnLoadSegs, then prints
-  a line. Put it in the startup-sequence followed by a memory check (AvailMem largest chip/fast: exec checks
-  its list and alerts if corrupted).
+- **A home-made WBStartup launcher is not a Workbench start**: LoadSeg + CreateNewProc + PutMsg of a WBStartup
+  tests the message handling and the exit, but the new process inherits the launcher's current directory and
+  hides directory bugs (see above). Use it only as a quick check; the real test is a Workbench disk in the
+  emulator and a double-click on the icon.
 - **Keep the display off until the first real frame** at start-up (bitplane and sprite DMA off until the
   title screen enables them): otherwise one or two frames show whatever the first draw left in the buffers.
 - **"LOADING" only when a file really comes from disk**: check the file cache for every file the load will
