@@ -161,6 +161,35 @@ Things that worked in Amiberry and failed on the real machine:
   everything): test that profile too (Amiberry: 32-bit 68020 + Zorro III
   RAM, PAL), and remember that `sys_free` turning DMA off also stops
   audio DMA: start Paula again when taking the machine back.
+- **Psychic 5 on the PiStorm with the Workbench on RTG (2026-11-28)**: black screens and hangs at random
+  moments (start, after LOADING, at the title's end, on re-entry), never in Amiberry, never without a
+  startup-sequence. Several causes, found one by one with a test build that left marks in a chip block
+  (AllocAbs) read after a warm reset by a small tool (`game/diag.s`, `game/p5peek.s`):
+  - **Never write memory the game does not own**: a test mailbox at $3C0 reached $40F, the system's.
+    Ask for a fixed block with `AllocAbs` and **clear it** (AllocAbs does not: the garbage read as
+    "quit" and as input on the real machine; emulators give zeroed RAM).
+  - **Turn the data cache off while the game runs** (CacheControl CopyBack | EnableD, as found back
+    at the exit): the 68040.library of a PiStorm turns it on; the chipset then reads stale copper
+    lists and sprites. And run on **a stack of your own** (StackSwap): from the Workbench or a shell
+    the process' may be 4 KB.
+  - **Level 1 is shared too**: a sound mixer on the software interrupt (SOFTINT) took the system's
+    Cause() requests (a driver served at level 6 asks for one): the node stays queued and is never
+    queued again, the driver hangs. At the end of the handler, if exec's SysFlags bit 13 (SINT, byte
+    $124 bit 5) is set, set SOFTINT again and jump to the system's level-1 handler; when giving the
+    machine back, set SOFTINT again if SINT is pending (INTREQ was cleared).
+  - **Giving the machine back mid-game and taking it again**: do the full take (LoadView(0), WaitTOF,
+    Supervisor for the VBR) **once** at the start; for a load keep your own (black) copper list
+    running, no system view, and take it back with OwnBlitter, WaitBlit, Forbid, interrupts and
+    vectors only, as Cadash does. Taking it again with the full ritual hung after the reads.
+  - **Read the files before taking the machine** when they fit in memory, and do not give the
+    machine back for data already in memory (copy it with only the sound's interrupts off); writes
+    that need the disk (a high score table) can wait for the exit. Keep a NOCACHE tooltype /
+    argument so the disk path stays tested.
+  - **Test the Workbench start automatically**: a copy of the user's OS in the emulator, the game's
+    project icon (default tool = the game) put once in WBStartup, the Workbench launches it as a
+    double-click; the build deploys only if it starts, plays and quits back to the Workbench
+    (`game/wbtest.sh`). It does not reproduce a PiStorm's cache or RTG driver: those need the
+    machine and the marks above.
 - A PAL WAIT on line 255 must not be followed by `$FFDF`: the MOVEs after
   a `WAIT 255,$DF` run into line 256 (VPOS low byte 0) and the `$FFDF`
   WAIT then holds the copper to the next frame.
