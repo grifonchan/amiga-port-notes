@@ -151,7 +151,12 @@ Things that worked in Amiberry and failed on the real machine:
   interrupt comes back for ever, lower levels (vertical blank) starve and
   the game freezes. After serving the CIA-B, if INTREQR's EXTER is still
   set, jump to the saved system handler (`move.l old,-(sp); rts`, the
-  registers restored) so it serves its device.
+  registers restored) so it serves its device. Confirmed in Cadash
+  (ptplayer's CIA-B handler, 2026-11-28): from the Workbench on the
+  PiStorm the game froze on the first screen with music (no music, F10
+  dead); without startup-sequence it worked. Fix: a level-6 entry that
+  reads the CIA-B ICR once, hands timer A/B to the player and anything
+  else to the saved system vector.
 - A machine with lots of RAM takes different code paths (preloading
   everything): test that profile too (Amiberry: 32-bit 68020 + Zorro III
   RAM, PAL), and remember that `sys_free` turning DMA off also stops
