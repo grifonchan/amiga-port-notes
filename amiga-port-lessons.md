@@ -165,6 +165,13 @@ Things that worked in Amiberry and failed on the real machine:
   a `WAIT 255,$DF` run into line 256 (VPOS low byte 0) and the `$FFDF`
   WAIT then holds the copper to the next frame.
 
+- **A reference captured by poking RAM can be wrong**: Cadash's shield was tested in MAME by writing the
+  shield field only; the arcade's shop handler also sets another field that switches the body's back arm to
+  a different sprite set (arm reaching for the shield). The port copied the poked captures, and two careful
+  comparisons "proved" it matched the arcade. A save state from a real game (item bought, not poked) showed
+  the difference at once. When an item or state changes graphics, read what the routine that grants it
+  writes, or capture from a real play-through, before trusting a poked reference.
+
 ## 6. Tooling that paid off
 
 - **Amiberry headless** (Xvfb, IPC socket): read / write memory, send keys,
