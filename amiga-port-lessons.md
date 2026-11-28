@@ -172,6 +172,21 @@ Things that worked in Amiberry and failed on the real machine:
   the difference at once. When an item or state changes graphics, read what the routine that grants it
   writes, or capture from a real play-through, before trusting a poked reference.
 
+- **Same graphics recoloured per level = most of the disk**: Cadash stored the player sheets once per level
+  in each level's palette (78 of 100 MB). Pixels were identical, only pen numbers differed: one canonical sheet
+  per class plus a small per-level pen table, expanded at level load (~150-210 ms on a stock A1200, inside the
+  black transition), gave byte-identical sheets and 100 -> 24 MB. Check with "compress all levels together vs
+  one by one" before assuming per-level data is really different.
+- **Thousands of small files in one FFS directory are slow**: every Open walks the directory hash chains
+  (~25 blocks per Open with ~1900 entries). Packing the data into one file per level plus one common file,
+  with an index (name, offset, size), took startup from 1901 Opens to 30 and a level change from ~70 Opens to
+  1, without touching the game's name-based loading: only f_open/f_read change. Keep a fallback to loose
+  files, put files read mid-game near the start of big packs (FFS Seek walks extension blocks), and keep
+  writable files (high scores) outside the packs.
+- **Verify "no loading screen" with counters, not with sampled screenshots**: a burst of screenshots missed a
+  loading window that in fact always appeared (the cache check could never succeed). Count DOS calls or set a
+  flag, then confirm with photos.
+
 ## 6. Tooling that paid off
 
 - **Amiberry headless** (Xvfb, IPC socket): read / write memory, send keys,
