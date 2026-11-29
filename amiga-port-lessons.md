@@ -5,6 +5,14 @@ arcade game on an A1200 / AGA in 68020 asm). Each item: the fact, how it was
 found or measured, where the code is. Project specifics are in each project's CLAUDE.md; the code cited is in the
 Psychic 5 repository (`vibechic5`, branch `v2-proto`, folder `game/`).
 
+## 0. vasm
+
+- **Operator precedence (Motorola syntax): `<<`, `>>`, `|`, `&` bind tighter
+  than `*` and `+`.** Checked: `5*2<<16|62` assembles to $000A0136
+  (5 x ($20000|62)), `2+3<<4` to 50. Put parentheses around every product
+  or sum inside a shifted / ORed constant: `(NPL-1)*2<<16|(BPR-2)` gave a
+  wrong blitter modulo (Psychic 5 `gameecs/`).
+
 ## 1. Display (AGA)
 
 - **64-bit fetch (FMODE 3)**: bitplane pointers, modulos and line widths must
