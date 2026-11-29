@@ -190,6 +190,15 @@ Things that worked in Amiberry and failed on the real machine:
     double-click; the build deploys only if it starts, plays and quits back to the Workbench
     (`game/wbtest.sh`). It does not reproduce a PiStorm's cache or RTG driver: those need the
     machine and the marks above.
+  - **Interrupt handlers on a fast CPU (Psychic 5, 2026-11-29)**: the game started from the
+    Workbench, quit with F10, then hung at once on the second start (one vertical blank, then no more
+    interrupts). A diagnostic build with three extra chip-register reads in the level-6 handler never
+    hung (6 starts in a row): a timing race, invisible in Amiberry. The handlers were changed to
+    ptplayer's (Cadash's) form and the hang went away: a `nop` before every `rte` (the INTREQ write
+    reaches the chip before the handler returns, or the same interrupt is taken again), and the CIA-B
+    ICR read **once** at level 6 (the read clears it; timer A ours, anything else passed to the
+    system's handler), not read again in a loop until empty. When a bug vanishes as soon as a
+    handler gets slower, suspect the handler's exit, not the code the marks point at.
 - A PAL WAIT on line 255 must not be followed by `$FFDF`: the MOVEs after
   a `WAIT 255,$DF` run into line 256 (VPOS low byte 0) and the `$FFDF`
   WAIT then holds the copper to the next frame.
