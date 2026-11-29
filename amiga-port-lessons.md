@@ -97,6 +97,15 @@ Psychic 5 repository (`vibechic5`, branch `v2-proto`, folder `game/`).
   command, not at boot.
 - Split the sound by game phase (play / game over / ending) when memory is
   short: the arcade's music does not change per level.
+- **Restarting a ring mixer: turn the audio DMA off first** (Psychic 5,
+  2026-11-29). A Paula channel already playing takes new AUDxLC / AUDxLEN
+  only when its current loop ends, so "set the pointers, DMACON on" does
+  not restart it: it keeps reading the ring out of step with the mixer's
+  tick 0 and plays noise until something switches the DMA off (here: a
+  new game taking the machine). It hid in the emulator because a silence
+  command usually turned the DMA off before the sound set changed; on a
+  PiStorm the change came first. The mixer's init writes DMACON $000F
+  (channels off) and Paula is started again on the next timer tick.
 
 ## 5. Taking over and giving back the machine (OS-friendly)
 
