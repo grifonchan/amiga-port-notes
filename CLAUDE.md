@@ -12,6 +12,13 @@ qui, si fa commit e push, e sull'altro PC un `git pull`
 - **Commit solo quando l'utente lo chiede.** Un "committa e prosegui"
   passato non copre il lavoro dopo: lasciare le modifiche nel working tree
   e dire cosa non è committato.
+- **Mai cicli d'attesa con `pgrep -f` / `pkill -f`** (`until ! pgrep -f
+  "run.py x"; do sleep 5; done`): il testo cercato compare anche nella riga
+  di comando della shell che esegue il ciclo, che trova sempre sé stessa e
+  resta appesa per ore. Per aspettare un lavoro: `run_in_background` e la
+  notifica di fine; oppure `while kill -0 PID` su un pid salvato; oppure
+  `pgrep -x` sul nome esatto. Lo blocca l'hook `hooks/no_pgrep_loop.sh`
+  (su ogni PC: `bash hooks/installa.sh` dopo il `git pull`).
 - **Mai `rm` su percorsi costruiti da variabili** (`rm -f $S/*.png`: con la
   variabile vuota diventa `/*.png`). Per catture ripetute scrivere in una
   cartella nuova; se serve davvero cancellare, percorso assoluto letterale
