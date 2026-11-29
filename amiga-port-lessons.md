@@ -16,6 +16,21 @@ Psychic 5 repository (`vibechic5`, branch `v2-proto`, folder `game/`).
   does not fetch earlier (e.g. during a 5-plane panel): with all 7 written at
   a boundary line, the last ones arrived after the first fetch and plane 7
   showed shifted by 64 px. `game/copper.s` (ord17 / ord15 / ord67).
+  A mid-screen split (a ring wrap) rewrites every pointer at the end of the
+  line before: from a WAIT at $DF, 14 MOVEs (7 planes) arrive in time, 16
+  (8 planes) do not (one plane 64 px off below the split); a WAIT at $D5
+  fixes it with no damage to the line before (Psychic 5 `game256/`). Test a
+  split at a camera where it is on screen: a test that never wraps the ring
+  shows nothing.
+- **AGA colour banks: the CPU and the copper must not both use BPLCON3.** A
+  colour above 31 is a BPLCON3 bank select, then the COLORxx write. If the
+  copper also switches banks during the frame (e.g. reloading a panel's
+  colours), a CPU palette write can land in the copper's bank: wrong
+  registers. In the emulator it showed once (a grey band in a demo); on an
+  A1200 with a PiStorm every tile and BOB colour was wrong. Fix: the CPU
+  writes a shadow palette and a list of changed colours, and the copper
+  list writes them at its start in the vertical blank (Psychic 5
+  `game256/palette.s` setcolour / col_emit).
 - **Copper WAITs past line 255** need one `WAIT $FFDF` first, once per list,
   before the first wait with line >= 256 (PAL bottom areas, a ring split
   low on the screen). Never put a split exactly on line 255 without it.
