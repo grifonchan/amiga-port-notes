@@ -257,6 +257,21 @@ Things that worked in Amiberry and failed on the real machine:
   loading window that in fact always appeared (the cache check could never succeed). Count DOS calls or set a
   flag, then confirm with photos.
 
+- **Taking the machine back mid-frame shows garbage for one frame (Cadash,
+  2026-11-29, fixed and confirmed on the PiStorm)**: after giving the system
+  back to load data, the game took over again around line 145-175, turned
+  bitplane/copper DMA back on at once and only then put its black copper
+  list into COP1LC, which takes effect from the next frame. For the rest of
+  that frame the copper and the bitplane pointers were wherever the system
+  had left them, while the CPU was already unpacking the next picture into
+  the screen buffers: full-screen random pixels for one frame on the real
+  machine, never visible in Amiberry (cycle-exact or fast CPU). Fix: before
+  re-enabling DMA, clear the planes in BPLCON0 ($0200) and restart the copper
+  at the black list with a COPJMP1 write, so the screen is black from that
+  line on, before any write to the screen memory. Also: do not give the
+  system back at all when nothing needs loading (a cache check that treated
+  0-byte files as missing made it happen at every scene change).
+
 ## 6. Tooling that paid off
 
 - **Amiberry headless** (Xvfb, IPC socket): read / write memory, send keys,
