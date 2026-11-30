@@ -434,3 +434,95 @@ blitter, bitplanes or hardware sprites, the system never taken over. Code:
   or test from a local disk.
 - **Stale mailbox between runs**: a host-visible mailbox survives a quit;
   read a new run's fields only after its frame counter has restarted.
+
+### 9b. RTG: more details (setup, measures, real hardware, open work)
+
+**Decisions** (with the user, 30-11-2026): machines PiStorm (Emu68),
+Vampire, 040/060 with a Zorro card; 16-bit colour (all arcade colours, real
+blends); scale 1x/2x/3x; own screen or a Workbench window; logic always at
+60 with the NTSC tables, paced by timer.device; the arcade's 224x256 screen;
+sound on Paula the OS way (AHI later); separate folder; no WHDLoad.
+
+**Emulated test machine** (`gamertg/run.sh wb`): A1200 AGA with a 68040 +
+FPU + MMU at max speed (not cycle-exact, no JIT), 64 MB Zorro III, uaegfx
+Zorro III card 16 MB, PAL; a copy of the user's AmigaOS 3.2 disk with
+Picasso96 2.0 (Aminet, freely distributable shareware: the author asks
+$20) and MMULib 47.12 installed by a one-off "setup boot" (a
+startup-sequence that copies the files, then a marker file). uaegfx modes:
+320x200 ... 1280x1024, each 8-bit, 16-bit RGB16PC and 32-bit RGBA32 (no
+15-bit or packed 24-bit). The Workbench screen mode for window tests is set
+by writing `ENVARC:Sys/screenmode.prefs` in a setup boot. Amiberry's IPC
+screenshot captures the card's output.
+
+**Real machine** (the user's A1200: PiStorm/Emu68, FamiOS, Workbench RTG
+1920x1080 32-bit BGRA, format 12): 1x own screen = 320x256 16-bit; 2x own
+screen = **480x512** (not 640x512 as in the emulator: pick modes by
+walking the list, never assume a size); 2x and 3x windows (448x512,
+672x768) on the 1920x1080 Workbench; sound OK. Loading ~10 MB from the
+PC: network share took ~25 s, from a local disk < 8 s: test from a local
+drive. The first launch once left the machine unreachable (cause unknown,
+never again with the same code): keep a start log in test builds.
+
+**Start log** (`-DDIAG`, `DLOG "name",value` macro): one line per OS call
+(OpenLibrary, BestCModeID, GetCyberIDAttr, OpenScreen/Window,
+AllocScreenBuffer, OpenDevice, the window path's pubscr / format / depth /
+friend bitmap, the chosen scale and mode) and the first frames' lock /
+unlock / change, appended with dos.library to `p5.log` beside the program:
+readable from the share after a hang and a reboot.
+
+**Costs** (emulated 040 at max speed: relative only): CPU draw of the
+whole frame 2.3-2.9 ms in every mode (background LUT expansion + sprites +
+text); copy to the card 1.7-1.9 ms 1x, 3.3-3.8 ms 2x, 5.6-6.4 ms 3x on a
+16-bit screen; window on a 32-bit Workbench 3.8-4.3 / 5.4-6.2 / 9.5-11 ms
+(longest frame 17-22 ms at 3x: over budget). Bandwidth arithmetic for real
+cards: Zorro III ~10-15 MB/s; 1x 16-bit at 60 fps = 6.9 MB/s (fits), 2x =
+27 MB/s (no), 3x 32-bit window = ~120 MB/s (no): slow machines need 1x or
+a 30 fps present; PiStorm and Vampire do 2x/3x.
+
+**Tearing** (seen by the user in the 3x window on the PiStorm): the
+present was paced by timer.device, not by the display, and a window has
+no page flip, so the copy sometimes lands while the monitor scans that
+area. Plan: measure the display refresh at start (WaitBOVP timed with the
+E-clock); near 60 Hz pace on the vertical blank and copy right after it;
+copy only changed rows in a window; present at 30 fps when the copy does
+not fit (logic stays 60). The own screen flips with ChangeScreenBuffer.
+
+**Copy paths** (`rtg_copy`, a jump table format x 3 + scale): RGB16 1x a
+plain copy; 2x each source pair a:b written as longs a:a, b:b on two rows;
+3x three longs from registers into three rows (card memory never read
+back); RGB16PC the same with bytes swapped; other formats through two
+256-entry tables (high and low byte of the RGB565 pixel give their part of
+the card pixel, ORed: exact since each output bit comes from one input
+bit); packed 24-bit 3x builds the tripled row in fast RAM then copies it
+three times. Checked by a self-test build (`-DCOPYTEST`): every 2x/3x pixel
+equal to its 1x source for RGB16, RGB16PC, RGB15, ARGB32, RGB24.
+
+**Window details**: LockPubScreen(default); refuse (requester, then the
+own screen) if the Workbench bitmap is not a CGX bitmap, is LUT8 or depth
+< 15; window centred, drag/depth/close gadgets, simple refresh +
+NoCareRefresh, RAWKEY + CLOSEWINDOW; the close gadget pushes F10 into the
+key ring; scale 3 -> 2 -> 1 until the window fits the screen; WaitBlit
+before freeing the friend bitmap.
+
+**Things only the real machine showed**: POTGOR pin 9 reads "pressed"
+with the OS running (potgo.resource fix, see above); the 2x mode size;
+tearing in a window. Things only the emulator showed: Cause() mixer hang.
+
+**Layout facts for an arcade-accurate RTG screen**: frame row R is the
+arcade's screen row R and shows view line `camy - 24 + R`, so drawing all
+256 rows with the same camera matches the arcade; the AGA-style opaque
+HUD bands are not needed: draw background and sprites over 0-255 (ring
+filled from `(camy-24)>>4`, 17 slots, rows wrapped mod 64 at the map's
+limits as the arcade shows), the HUD composed every frame with its
+"nothing" index transparent. Keep the logic's window (216) so the
+regression logs stay identical; arcade differences found on the way (dead
+zone 12 lines higher, fireball removal and a generator sound tested on the
+216 window, the end ball's target, the demon's base 8 off) are logic
+changes for later.
+
+**Launcher**: RTG offered only when cybergraphics.library 40 opens and a
+`NextDisplayInfo` mode accepted by `IsCyberModeID` has RGB16/RGB16PC (what
+the own screen needs), on AGA and on ECS machines with a card; SCALE /
+WINDOW passed as arguments; the menu moved to a Workbench window with
+GadTools cycle gadgets (so RTG users don't swap to a native screen just
+to choose).
