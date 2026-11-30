@@ -43,6 +43,17 @@ Psychic 5 repository (`vibechic5`, branch `v2-proto`, folder `game/`).
   before the first wait with line >= 256 (PAL bottom areas, a ring split
   low on the screen). Never put a split exactly on line 255 without it.
   `game/copper.s` `.wait`.
+- **A palette reload between two screen regions needs a line of its own** (OCS / ECS, or any region
+  change that rewrites most of the 32 colour registers): the horizontal blank holds about 28 MOVEs at
+  most, so the copper turns the planes off on a whole line (WAIT $07, BPLCON0 without planes, the
+  colours, scroll, modulos and pointers, then the new depth after a WAIT at $D1): 45-47 MOVEs end
+  near $C3. Make that line an extra **black spacer** line; never take it from a panel on the belief that
+  its edge row is empty: check the data. Psychic 5 `gameecs/` used the top panel's last line and the
+  bottom panel's first for this and both rows (box edges, the tops of letters) were missing on every
+  machine, emulator included: the user saw it on an A1200. Lines usable (Amiberry): NTSC $15-$105 (241,
+  $14 is still in the vertical blank; $105 is the frame's last line), PAL much more. 16 + 1 + 208 + 1 +
+  16 = 242 does not fit in NTSC: one playfield line hides under the spacer (`gameecs/copper.s`,
+  `mode.s` mode_set).
 - **DIWSTOP's vertical is 8 bits with V8 = !V7**: $05 means $105, $2C means
   $12C; compute (top + height) & $FF.
 - **A vertical game on a horizontal screen**: rotate the graphics once on the
