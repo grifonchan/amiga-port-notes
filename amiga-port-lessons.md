@@ -387,6 +387,18 @@ measurements and the history are in its `docs/LIVELLO5.md`.
   and, above a threshold, draw the off-screen margin tiles in the next frame (the visible ones always now).
 - **Large-memory Amiga accelerators (PiStorm)** are worth emulating with a fast CPU and a large Z3 fast area
   for tests; cache files in fast RAM sized by AvailMem and free the caches at exit.
+- **Measure the arcade's camera, don't derive it from the screen layout** (Psychic 5, 2026-11-30): log the
+  scroll registers and the player's sprite every frame of the attract demo in MAME and compare them frame by
+  frame with the port's camera (an extra column in the demo log). Three things a "follow the player" camera
+  gets wrong: (1) the **limits** (the arcade may stop short of the map's end, or show a few wrapped lines
+  of the map ring at the top); (2) the **dead zone in the arcade's screen rows** (a port with a smaller or
+  panelled window must keep the player on the same arcade row, not centred in its own window); (3) the
+  arcade's dead zone is often **incremental**: the room is computed from the position *before* the move,
+  on 8 bits, so a player outside the zone (after a life's start) moves freely until he crosses its edge
+  from inside; a position-based follow snaps the camera instead. And the **camera at a life's start**
+  usually comes from a per-checkpoint ROM table (scroll + the player's screen position), not from the
+  player: copy the table. In Psychic 5 none of this changed the player's regression logs (the camera fed
+  no tested logic), so the evidence was the camera trace against MAME.
 
 ## 9. An RTG version (graphics card, the OS kept running; Psychic 5 `gamertg/`, 2026-11-30)
 
@@ -537,8 +549,9 @@ limits as the arcade shows), the HUD composed every frame with its
 "nothing" index transparent. Keep the logic's window (216) so the
 regression logs stay identical; arcade differences found on the way (dead
 zone 12 lines higher, fireball removal and a generator sound tested on the
-216 window, the end ball's target, the demon's base 8 off) are logic
-changes for later.
+216 window, the end ball's target, the demon's base 8 off) were logic
+changes for later (the camera ones done afterwards in all four versions:
+see "Measure the arcade's camera" in section 8).
 
 **Launcher**: RTG offered only when cybergraphics.library 40 opens and a
 `NextDisplayInfo` mode accepted by `IsCyberModeID` has RGB16/RGB16PC (what
