@@ -424,7 +424,16 @@ blitter, bitplanes or hardware sprites, the system never taken over. Code:
   after start (cause not found); mixing inside the CIA handler worked.
 - **WBStartup and a game that keeps the OS**: a launcher left running in
   WBStartup makes the Workbench show "has not yet returned" on the next
-  start; tests start the launcher from a script instead.
+  start; tests start the launcher from a script instead. The same
+  requester comes up a few seconds after the boot over a launcher whose
+  menu is a window on the Workbench (GadTools), and as the active window it
+  takes the keys: such a launcher is tested from a script too (Psychic 5
+  `launcher/disttest.sh` `wbrun`).
+- **Finding a window from the host**: exec's LibList (ExecBase+378) ->
+  intuition.library, `ib_FirstScreen` (+60) -> screens (`sc_FirstWindow`
+  +4) -> windows (`wd_Title` +32, `wd_FirstGadget` +62; a gadget's Flags
+  +12, $0100 GFLG_DISABLED): a test sees a menu window and its disabled
+  gadgets through the emulator's memory reads, no screenshots to parse.
 - **Driving the real machine from the PC** (AmiMate agent on the Amiga,
   Python client on the PC): shell, keys (raw codes: the digit keys are
   $01-$0A, `5` is $05), screenshots, files on a shared drive. A start log
