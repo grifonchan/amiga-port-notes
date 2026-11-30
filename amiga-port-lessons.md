@@ -613,3 +613,67 @@ rtg_hud)**:
   bottom, so the frame's last 16 rows show the map's first row wrapped
   where the arcade shows its last row. A logic change (camera clamp, with
   the dead zone), left for later: the regression logs depend on it.
+
+**Sound through AHI (step E, 2026-11-30; Psychic 5 `gamertg/ahi.s`, the
+user asked for at least 22 kHz, 44.1 kHz where the AHI output allows)**:
+- Open `ahi.device` with unit `AHI_NO_UNIT` (255) and an `AHIRequest`
+  (80 bytes, `ahir_Version` 4 at +48): `io_Device` is the library base for
+  the low-level calls. `AHI_GetAudioAttrsA(AHI_DEFAULT_ID, NULL, ...)`
+  gives the user's mode (the prefs' "music unit") and its
+  `AHIDB_MaxMixFreq`; after `AHI_AllocAudioA` ask the real rate with
+  `AHIC_MixFreq_Query` (paula.audio gave 22030 for 22050) and render at
+  exactly that rate.
+- Streaming your own mix: one channel, two `AHIST_DYNAMICSAMPLE`
+  `AHIST_S16S` sounds (~23 ms each), played at `AHI_MIXFREQ` (no
+  resampling by AHI), `AHIA_SoundFunc` called when one starts: fill the
+  other right there and queue it with `AHI_SetSound` without
+  `AHISF_IMM`. Filling inside the hook is race-free (the other sound has
+  ended and is not read until this one does) and needs no task; the hook
+  may run in an interrupt, so save d2-d7/a2-a6 and use no OS calls but
+  AHI's Set* and timer's `ReadEClock`. `AHIA_AntiClickSamples, 0` (V6).
+- Count the music's tick in output samples (16.16: rate x tick-period /
+  clock), not with `AHIA_PlayerFunc`: AHI calls the player once per pass
+  of an integer number of samples, so its rate is rounded; the sample
+  count keeps the tick on the output's crystal, exact, no drift.
+- Main code that resets the mixer state must pause the hook: a flag the
+  hook checks (it outputs silence) plus a "busy" flag it sets while
+  filling; wait on busy with dos `Delay(1)` (the hook may be in AHI's
+  own task of lower priority), never a bare spin.
+- Mix in 32-bit sums from a sample x volume table of longs (one 1 KB row
+  per voice per piece stays in a 68040's data cache): no byte sums, no
+  per-tune shifts, nothing wraps; measure peaks over every tune and
+  effect offline to set a master gain (here x 2, worst 26700 of 32767).
+- 4x oversampled samples read by the integer position: ~20 dB SNR
+  against an ideal resampler (fine behind Paula's 11 kHz and filter,
+  audible at 44.1 kHz); linear interpolation ~35 dB for one `muls.w` a
+  sample (t0 + ((t1 - t0) x (frac >> 1) >> 15), exact in Python too). At
+  the loop end the "next" sample is the loop start (or silence): reading
+  the byte after the sample buzzes on short loops. Square waves: rebuild
+  the band-limited cycles for the new Nyquist (512 bytes, up to the 127th
+  harmonic).
+- Choose the rate by timing the worst case at start (here 13 voices for
+  1/50 s at 44.1 kHz, with and without interpolation, best of 3 under
+  Forbid, E-clock): first of 44.1 interpolated, 44.1 plain, 22.05
+  interpolated, 22.05 plain within 10 % of the time. Emulated 040 at max
+  speed: 1.28 / 0.83 ms (6.4 / 4.2 %); in game 4-6 % at 44.1, 3 % at 22.
+- A failing AHI driver may open a requester itself (toccata.audio without
+  toccata.library: "Cannot open toccata.library v12") and the program
+  waits in `AHI_AllocAudioA` until the user clicks; without the board it
+  just fails. Fall back to the Paula path on any failure, with a log line.
+- Bit-exact checking with effects and restarts: log every command with its
+  tick from the last reset (and which queue it went to: a 00 sent to both
+  queues must stop only that queue's part in the replay), write the
+  capture to a file on the game's drive (a host folder: far faster than
+  reading emulator memory 4 bytes at a time), replay in Python. It found a
+  real difference: a voice re-created by a new tune kept the old step and
+  moved on while keyed with no period yet.
+- Emulator test setup: AHI 6.0 from Aminet (`driver/audio/m68k-amigaos-
+  ahiusr.lha` for ahi.device, `-ahidrv.lha` for paula.audio and
+  toccata.audio, public domain) plus `util/libs/toclib12.lha`
+  (toccata.library 12, needed by toccata.audio); Amiberry 8.5 emulates a
+  Toccata with `toccata=true` in the config (48 kHz top in AHI's
+  database) and paula.audio works (14-bit stereo++ tops at 27429 Hz on a
+  15 kHz display). The prefs (`ENVARC:Sys/ahi.prefs`): IFF FORM PREF,
+  PRHD, AHIG (22 bytes), AHIU (32 bytes) for unit 255 (the music unit)
+  and 0-3; mode IDs from `DEVS:AudioModes/*` (Toccata 16 bit stereo++
+  $000A0001, Paula 14 bit stereo++ $00020001).
