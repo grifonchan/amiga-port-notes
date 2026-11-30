@@ -748,3 +748,58 @@ real vblank interrupt (BIF_VBLANKINTERRUPT). WaitTOF on that machine still
 follows the chipset (59.2 Hz), not the HDMI. The own 320x256 16-bit screen
 ran at 60.8 Hz while the 1920x1080 Workbench ran at 59.98: each mode has
 its own refresh, measure the one actually shown.
+
+**Display lock (30-11-2026, Psychic 5 `gamertg/rtg.s` rtg_vmeasure /
+rtg_tick / rtg_vwait / rtg_vseen / rtg_flipwait / rtg_blkend; the user's
+choice after the real-A1200 measures above)**:
+- A logic held at 60.0 Hz on a 60.8 Hz display repeats a frame every ~1.2 s
+  and a long vertical jump visibly stutters; a 59.98 Hz display drops one
+  every ~50 s. For a perfectly regular scroll run **one logic call per
+  displayed frame**, paced by the display, when the refresh is near the
+  logic's (58-62 Hz): the game runs 1.3 % fast at 60.8 Hz, the music keeps
+  its own clock (CIA or AHI, unchanged). No deadline, no catch-up, no
+  skipped frame: a blank missed because the work did not fit is only
+  counted. Outside 58-62 Hz (50, 75, 120 Hz, no blank at all) the timer
+  pacing with catch-up as before.
+- Measure each blank primitive with a pause: N x (2 ms busy wait on the
+  E-clock, WaitBOVP, timestamp), the **median** of the periods (12 here;
+  an interrupted call gives one 2x outlier). 40-200 Hz = a WaitBOVP that
+  waits; a WaitBOVP that returns at once reads ~2 ms = 500 Hz and is
+  refused. For a double-buffered own screen time the flips too (10 changes,
+  each with its wait for the safe message; the median of the last 8
+  periods, a flip "waits" if its shortest wait is over 2 ms). Measure the
+  periods between the returns, not call-to-return (that is only the time
+  to the next blank; the old code divided by it).
+- Who gives the blank: an own screen whose ChangeScreenBuffer waits for it
+  is paced by its own flip (no other wait: the flip or the safe wait that
+  blocked >= 0.5 ms marks "this frame's blank seen"); a window, or an own
+  screen that flips at once, waits with WaitBOVP and then blits / flips
+  what was drawn last (one frame of latency, no tear). A WaitBOVP more
+  than 1 Hz off the flips is not the same blank: not used.
+- WaitBOVP called inside a blank returns at once (the same blank again):
+  sleep with timer.device until 2 ms before the expected one (last +
+  period) and never call it less than 2 ms after the last one.
+- Half rate on the lock (work over 90 % of the period): the logic still
+  once a blank, so two logic calls per picture. The frame not drawn must
+  **not** wait for its own blank, or the drawn frame has one period for
+  its work and keeps missing (measured: 623 blanks missed in 2700
+  frames); the picture is shown on the second blank after the last shown
+  one (a second WaitBOVP if the first came too soon; for a flipping
+  screen, a wait for the first blank before the change when it has not
+  passed, so the change lands on the second).
+- Measured in the emulator with the simulated displays: 59.98 Hz window
+  and own screen (WaitBOVP + present after it) and 60.8 Hz own screen
+  (paced by its flips, with and without a usable WaitBOVP): 0 blanks
+  missed in play; the window's blit ends 0.01-0.23 ms after the blank;
+  half rate on and off with a 16 ms copy, 44-61 missed (the 32 frames
+  before it switches) instead of 623.
+- Count missed blanks as blanks seen (round(gap / period) at each blank
+  seen; 0 when the flip and its safe message report the same blank) less
+  logic ticks: it works for full and half rate alike.
+- Test without the hardware: `-DFAKEVBL=n` (blanks on an n/100 Hz timer
+  grid), `-DFAKEFLIP` (ChangeScreenBuffer waits for that grid, as on the
+  PiStorm), `-DNOBOVP` (WaitBOVP returning at once, as on uaegfx),
+  `-DSLOWCOPY=n` (n x 0.1 ms added to each copy from frame 1200 to 2399:
+  half rate on, then off). The exact-script regression logs stay identical
+  with the lock: the script feeds one input per logic call whatever paces
+  the calls.
