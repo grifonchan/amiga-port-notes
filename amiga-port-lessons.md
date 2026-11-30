@@ -803,3 +803,52 @@ choice after the real-A1200 measures above)**:
   half rate on, then off). The exact-script regression logs stay identical
   with the lock: the script feeds one input per logic call whatever paces
   the calls.
+
+**A high-rate sample set for AHI (step H, 2026-11-30; Psychic 5
+`scripts/sndhq.py`, `gamertg/mksound.py --ahi`, `gamertg/load.s` snd_ahiset)**:
+- Samples cut for Paula (8-11 kHz, then 4x oversampled for the mixer) have
+  nothing above 4-5.5 kHz: an AHI path at 44.1 kHz only sounds as good as
+  its data. Make the samples again from the source recordings (MAME, 48
+  kHz) rather than upsampling the old ones: same places, same loop
+  starts, same scale, only the rate changes, so the streams (sample
+  index, period, volume per tick) stay byte for byte and only the sample
+  block differs.
+- First make the old converter reproduce its own output bit for bit
+  (here: `sndbin.py` run again with its write redirected, compared with
+  the shipped file), then wrap the functions that cut the samples
+  (monkeypatching module globals: the converter looks them up at call
+  time) to keep each sample's 48 kHz segment, DC, peak, loop start and
+  the note's pitch. A sample whose source cannot be found again (a
+  percussion bank built from older recordings) takes the closest take by
+  correlation, scaled by least squares.
+- Keep the period streams; store the sample at 2^shift its old rate and
+  multiply the mixer's step by 2^shift (a per-sample shift in unused bits
+  of the sample table's offset: no new table format for the tunes).
+- Band-limit each sample for its output and for the highest pitch the
+  streams play it at relative to its own (here up to 4x; median 1.2):
+  cut = min(0.45 x stored rate, 0.45 x output rate / that ratio). A set
+  made for 44.1 kHz read at 22.05 kHz aliases (error -24 dB against an
+  ideal resampler, -39 dB for a set band-limited for 22 kHz): one set per
+  output rate, only the one in use loaded.
+- Linear interpolation needs the content well under the stored Nyquist:
+  stored at 4x the old rate (26-44 kHz), cut for 44.1 kHz output, the
+  reading errs -33 dB (most of it 6-15 kHz: the interpolator's droop and
+  images); stored at 8x, -44 dB but twice the memory. Cutting lower in
+  the stored band changes nothing (-33.2 at 0.30 x): the output limit
+  binds.
+- Restoring the high band raises peaks (here up to 1.47x the old ones):
+  scale such samples down by 16 / (16 + g) and give the mixer a per-
+  sample gain x (16 + g) / 16 applied to the volume table's row once per
+  voice and piece (4 more bits in the offset), not clipping (3 dB of
+  clipped peaks on bright FM).
+- Choose the output (AHI or Paula) before reading any sound file, so the
+  set for that output is read instead of the other, never both; the
+  preloader's file list follows the choice. Effects grew 4x (305 KB to
+  1.2 MB): their buffer allocated by the file's size (AllocVec) instead of
+  a fixed BSS one, so the Paula path keeps its 320 KB and AHI pays only
+  for what it reads. A missing set falls back to the old samples through
+  the same mixer (flags in the table say which reading each sample needs).
+- Measured against MAME's mix, the share of energy above 6 kHz: an Esper
+  tune -16.9 dB (MAME), -24.3 (old), -14.6 (new, 44.1 kHz); the title
+  tune -15.7 / -25.9 / -19.5; an effect ($30) -16.1 / -23.7 / -17.6. Loop joins
+  (the step at the wrap over the mean step): median 0.85, was 4.45.
