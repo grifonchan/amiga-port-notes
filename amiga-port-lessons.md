@@ -361,3 +361,61 @@ measurements and the history are in its `docs/LIVELLO5.md`.
   and, above a threshold, draw the off-screen margin tiles in the next frame (the visible ones always now).
 - **Large-memory Amiga accelerators (PiStorm)** are worth emulating with a fast CPU and a large Z3 fast area
   for tests; cache files in fast RAM sized by AvailMem and free the caches at exit.
+
+## 9. An RTG version (graphics card, the OS kept running; Psychic 5 `gamertg/`, 2026-11-30)
+
+A fourth build for PiStorm / Vampire / 040-060 with a Zorro card: no copper,
+blitter, bitplanes or hardware sprites, the system never taken over. Code:
+`gamertg/rtg.s` (system side), `rtgdraw.s` / `rtgscr.s` (CPU renderer).
+
+- **Boundary**: the game logic only writes its own state (object records,
+  camera, text buffer, map cells, tint state); everything that wrote
+  chip registers or the blit queue is replaced by a CPU renderer with the
+  same entry points. The 4 exact regression logs stayed identical, so the
+  logic was untouched. Worth designing every port's display side that way.
+- **Renderer**: a chunky RGB565 frame in fast RAM; the background as a ring
+  of 8-bit palette indices expanded each frame through a 256-entry LUT
+  (tints, blackout, grey, colour cycling = LUT recomputes, background only
+  as the arcade); sprites as 8-bit pen images, blended pens done as real
+  saturated add / subtract on the frame pixel; the LUT in the card's own
+  format so the present is a plain copy (`LockBitMapTagList`).
+- **Screen**: cybergraphics.library 40 (Picasso96 and CyberGraphX both);
+  `BestCModeIDTagList` for 1x; for 2x walk `NextDisplayInfo` +
+  `IsCyberModeID` and take the smallest 16-bit mode that holds the doubled
+  frame (the real PiStorm offered 480x512, the emulator 640x512).
+  Double buffer with `AllocScreenBuffer` / `ChangeScreenBuffer`; never free
+  a buffer while it is shown (guru 81000005).
+- **Window on the Workbench**: a friend bitmap of the Workbench screen
+  (`AllocBitMap` with BMF_MINPLANES: on the card, the Workbench's format)
+  written with LockBitMap, then `BltBitMapRastPort` into the window: the
+  layers clip it, so a moved or covered window is safe. Pixel formats other
+  than the frame's: two 256-entry tables (high byte, low byte) ORed, exact
+  because each output bit comes from one input bit. Worked on the real
+  A1200 with a 1920x1080 24-bit Workbench.
+- **Pacing**: timer.device `UNIT_WAITECLOCK` with deadlines in E-clock
+  ticks (UNIT_WAITUNTIL / VBLANK answer only at the vertical blank); 60 Hz
+  regardless of the monitor. `divu.l` of a 64-bit E-clock overflowed: use
+  `divul.l` / keep differences 32-bit.
+- **The second fire button with the OS running**: nobody writes POTGO for
+  you, and POTGOR then reads pin 9 as pressed on the real A1200 (in Amiberry
+  it read released): the PUSH START screen waited for "all buttons up" and
+  never accepted START. Take the bits with potgo.resource (`AllocPotBits`
+  $C000 for port 2, `WritePotgo` to pull them up, `FreePotBits` at exit);
+  if someone else owns them, do not read the button. (Fix written
+  2026-11-30, to confirm on the machine.)
+- **Sound the OS way**: Paula channels from audio.device, the CIA-B timer
+  with ciab.resource `AddICRVector`, `CacheClearE` over the chip rings once
+  a frame. A mixer requested with `Cause()` hung the emulated system right
+  after start (cause not found); mixing inside the CIA handler worked.
+- **WBStartup and a game that keeps the OS**: a launcher left running in
+  WBStartup makes the Workbench show "has not yet returned" on the next
+  start; tests start the launcher from a script instead.
+- **Driving the real machine from the PC** (AmiMate agent on the Amiga,
+  Python client on the PC): shell, keys (raw codes: the digit keys are
+  $01-$0A, `5` is $05), screenshots, files on a shared drive. A start log
+  written with dos.library beside the program (`DLOG` lines: each OS call's
+  result, the first frames) localises a hang after a reboot. Loading ~10 MB
+  from the network share took ~25 s: time the loading screen accordingly,
+  or test from a local disk.
+- **Stale mailbox between runs**: a host-visible mailbox survives a quit;
+  read a new run's fields only after its frame counter has restarted.
