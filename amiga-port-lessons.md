@@ -321,6 +321,16 @@ Things that worked in Amiberry and failed on the real machine:
 - `divu.w` with a dirty upper word in the dividend: always `moveq #0` /
   `and.l #$ffff` first (several bugs: wrong blit heights, a spin that never
   turned).
+- The same with `lsl.w` / `or.w` / `move.w` building an offset that is
+  then added as a long (`add.l d0,a1`, `(a0,d0.l)`): the upper word is
+  whatever was there. Psychic 5 RTG (`gamertg/rtgdraw.s` txt_draw,
+  2026-11-30): the glyph offset made with word ops kept the caller's upper
+  word of d0 until the first cell of the call reset it, so only the
+  **first text cell drawn each frame** read a wrong glyph (a black square
+  in front of START!, the bonus icon's first quarter garbage on the user's
+  A1200). It came and went with whatever the caller left in d0, so it
+  looked like a new bug after unrelated changes; it was there since the
+  first commit. `moveq #0` before the word ops (or `and.l`).
 - No memory-to-memory `sub`/`add`/`cmp`: go through a register.
 - `bsr.s` / `bra.s` out of range after code grows: use the long forms.
 - A global label in the middle of a routine ends the scope of its local
