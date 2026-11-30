@@ -130,6 +130,21 @@ Psychic 5 repository (`vibechic5`, branch `v2-proto`, folder `game/`).
   PiStorm the change came first. The mixer's init writes DMACON $000F
   (channels off) and Paula is started again on the next timer tick.
 
+- **Byte-summing mixers: pick the gains from every tune, or per tune**
+  (Psychic 5, 2026-11-30). Summing a channel's voices in bytes (`add.b`,
+  each voice already x volume >> shift through a table) is cheap but
+  wraps silently: +144 becomes -112, a full-scale click per sample. The
+  shifts had been chosen from the in-game tunes' peaks only; the game
+  over's continue tune (peaks 169 / 163 of 127) was garbled for its first
+  two seconds on the real machine. Fix without CPU cost: the converter
+  plays every tune through the reference mixer (two rounds of its loop)
+  and stores per tune and channel the extra shift that keeps every sum in
+  the byte; the mixer switches volume tables at the tune command, tags
+  each ring chunk with its shifts, and the timer tick writes Paula's
+  AUDxVOL (64 >> (7 - shift), the balance unchanged) when Paula starts a
+  chunk with other shifts. A reference mixer that keeps the unwrapped sums
+  (Python ints) finds such wraps offline: count `not -128 <= sum <= 127`.
+
 ## 5. Taking over and giving back the machine (OS-friendly)
 
 - Take: LoadView(NULL), WaitTOF x2, OwnBlitter, WaitBlit, Forbid, VBR via
