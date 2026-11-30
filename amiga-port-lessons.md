@@ -701,3 +701,18 @@ user asked for at least 22 kHz, 44.1 kHz where the AHI output allows)**:
   PRHD, AHIG (22 bytes), AHIU (32 bytes) for unit 255 (the music unit)
   and 0-3; mode IDs from `DEVS:AudioModes/*` (Toccata 16 bit stereo++
   $000A0001, Paula 14 bit stereo++ $00020001).
+
+**Real A1200 results, 30-11-2026 (PiStorm/Emu68, Picasso96, FamiOS):**
+- `WaitBOVP` on a card's ViewPort returns at once (3 E-clock ticks), as
+  in the emulator: no vertical-blank pacing available through it, so a
+  window on the Workbench stays on the timer (tearing can remain; the
+  changed-rows copy makes it shorter). Use the own screen for tear-free.
+- `ChangeScreenBuffer` **does** wait for the blank there (flips 16.1 ms
+  apart, 60.8 Hz; emulator: 0.3 ms): the own screen is tear-free, but the
+  time blocked in the flip and in the "safe to write" wait must not be
+  counted as frame work, or an adaptive-rate scheme drops to 30 fps at once
+  (fixed: rtg_blk).
+- The display ran at 60.8 Hz while the logic is held at 60.0: about one
+  repeated frame every 1.2 s, the price of a fixed logic rate.
+- AHI with only the Paula driver (ahi.device 4.180, no ahi.prefs): the
+  default mode was usable, max rate 27429 Hz, the game played at 22030 Hz.
