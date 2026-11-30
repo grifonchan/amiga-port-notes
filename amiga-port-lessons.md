@@ -735,3 +735,16 @@ user asked for at least 22 kHz, 44.1 kHz where the AHI output allows)**:
   repeated frame every 1.2 s, the price of a fixed logic rate.
 - AHI with only the Paula driver (ahi.device 4.180, no ahi.prefs): the
   default mode was usable, max rate 27429 Hz, the game played at 22030 Hz.
+
+**Correction (30-11-2026, measured with a test program on the user's A1200,
+Pi 4, VideoCore.card 1.5, rtg.library 40.3945): `WaitBOVP` on the RTG
+Workbench DOES wait for the blank** (16.67 ms, 59.98 Hz at 1920x1080).
+Back-to-back calls return at once while still inside the same blank, so a
+measurement of "N WaitBOVP in a row" reads ~0 and wrongly concludes there
+is no blank. Measure with a pause (2 ms) after each return. The driver
+1.5 polls the HVS line counter (busy wait, `end` ignored, no timeout); its
+unreleased 2.0 source (github.com/michalsc/VideoCore.card, MPL-2.0) adds a
+real vblank interrupt (BIF_VBLANKINTERRUPT). WaitTOF on that machine still
+follows the chipset (59.2 Hz), not the HDMI. The own 320x256 16-bit screen
+ran at 60.8 Hz while the 1920x1080 Workbench ran at 59.98: each mode has
+its own refresh, measure the one actually shown.
