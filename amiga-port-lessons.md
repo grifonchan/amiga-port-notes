@@ -535,3 +535,49 @@ the own screen needs), on AGA and on ECS machines with a card; SCALE /
 WINDOW passed as arguments; the menu moved to a Workbench window with
 GadTools cycle gadgets (so RTG users don't swap to a native screen just
 to choose).
+
+**Display sync for the present (step B, 2026-11-30; Psychic 5
+`gamertg/rtg.s` rtg_vmeasure / rtg_tick / rtg_vwait / rtg_show /
+rtg_dirty / rtg_adapt)**:
+- Measure, never assume: at start time 8 `WaitBOVP` on the ViewPort
+  actually shown (the own screen's; `window->WScreen->ViewPort` for a
+  window) with the E-clock. On uaegfx + Picasso96 2.0 it returned at once
+  (8 calls in 0-1 E-clock ticks) and `ChangeScreenBuffer` flipped at once
+  (the "safe" message after 0.3 ms): the emulator gives no blank for a
+  card screen. Only a result of 58-62 Hz switches to blank pacing;
+  anything else (50 Hz native beam, 75/120 Hz, instant return) keeps the
+  timer. An option (`NOVSYNC`) never calls `WaitBOVP` at all, in case it
+  misbehaves on some driver.
+- Logic stays at 60/s on the E-clock grid; the blank only places the
+  present. A blank earlier than 3/4 frame before the deadline waits for
+  the next (frame shown twice); a frame entered half a frame late or more
+  runs the logic only (no draw, no copy). Different margins matter: with
+  1/2 and 1/2 a 60.2 Hz display flip-flopped (19 repeats + 17 skips in
+  1065 frames instead of ~4), because after a repeat a long frame's work
+  pushed the next one over the late threshold. With the asymmetric
+  margins each event moves the phase by a whole period, never back.
+- Present right after the blank, the costly work before it: write the
+  window's friend bitmap (CPU, over the bus) at the end of the frame,
+  and do only the `BltBitMapRastPort` (card-internal) right after the
+  blank. One frame more latency, no tear.
+- Skipping a draw is only safe if the renderer has no side effects the
+  logic reads: here a fireball image counter was advanced in the draw
+  routine and read by the logic, and the changed-cells queue (40 entries)
+  holds one frame: the skip path does both. The 4 exact regression logs
+  stayed identical with forced skips (`-DFAKEVBL=5994`).
+- A window only needs the changed rows: compare the frame with a copy of
+  the last one written, row by row (`cmpm.l` / `dbne`), write the runs of
+  changed rows, blit the band. In the emulator 3x on a 32-bit Workbench
+  10.7 -> 3.8 ms a frame (few rows changing), 2x 6.2 -> 2.5. Without
+  `WA_NoCareRefresh`: on IDCMP_REFRESHWINDOW `BeginRefresh`/`EndRefresh`
+  and on IDCMP_CHANGEWINDOW a full blit, else a damaged static window
+  stays damaged.
+- Adaptive half rate: the work of each frame measured from the tick's
+  return to its next call (input, draw, copy, logic); over 90% of 32
+  frames (a skipped-late frame counted as a full frame) -> draw every
+  second frame; back under 75% over 16 drawn frames. Tested with a
+  build option that adds 14 ms per copy for a range of frames: on and off
+  in both pacings, logic frames = 1/60 s deadlines.
+- Simulate what the emulator lacks: `-DFAKEVBL=n` replaces `WaitBOVP`
+  with timer waits on an n/100 Hz grid, so the pacing logic (repeats,
+  skips, deferred flips) is tested on 59.94 and 60.2 Hz displays.
