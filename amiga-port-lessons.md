@@ -694,6 +694,15 @@ user asked for at least 22 kHz, 44.1 kHz where the AHI output allows)**:
   toccata.library: "Cannot open toccata.library v12") and the program
   waits in `AHI_AllocAudioA` until the user clicks; without the board it
   just fails. Fall back to the Paula path on any failure, with a log line.
+- An optional output path costs nothing when it is off only if its tables
+  are not in the executable: a hunk file's BSS and incbin data are
+  allocated at load whatever path runs (here 132 KB of volume table in BSS
+  and 32 KB of square cycles incbin'd: 164 KB of fast RAM on a Paula
+  player). Allocate them (`AllocVec`, MEMF_ANY: fast first) and read
+  their data from a file next to the game (dos.library) only when that
+  path is chosen, before the start-up bench that needs them; a failed
+  allocation or a missing / short file refuses the path (log line, the
+  other path), and the close frees the block after the hook is stopped.
 - Bit-exact checking with effects and restarts: log every command with its
   tick from the last reset (and which queue it went to: a 00 sent to both
   queues must stop only that queue's part in the replay), write the
