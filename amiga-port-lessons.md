@@ -581,3 +581,35 @@ rtg_dirty / rtg_adapt)**:
 - Simulate what the emulator lacks: `-DFAKEVBL=n` replaces `WaitBOVP`
   with timer waits on an n/100 Hz grid, so the pacing logic (repeats,
   skips, deferred flips) is tested on 59.94 and 60.2 Hz displays.
+
+**The full arcade frame, HUD overlaid (step C, 2026-11-30; Psychic 5
+`gamertg/scroll.s` emit_tiles / vslot, `rtgdraw.s` rtg_bg / rtg_spr /
+rtg_hud)**:
+- Drawing all 256 rows with the logic's own camera needs one more ring
+  slot's worth of rows only if the ring was sized for the window plus a
+  prefetch row: 17 slots of 16 lines hold exactly the 256 + 15 lines a
+  frame can touch. Rows outside the map (r < 0 or > 63) are drawn from
+  r & 63 and kept in the slot table *with their sign*, so a wrapped row
+  and its original never pass for each other; "empty" must then be a value
+  no row can take ($8000, not -1). Changed cells are written to the
+  wrapped copies too (row - 64, row + 64).
+- A transparent HUD over a moving frame is composed every frame: list its
+  opaque runs once when it changes (offset, length, colours already in the
+  frame's format), then each frame only copy those pixels. Measured
+  (emulated 040, 8 scenes): draw 2.2-2.5 ms before, 2.9-3.3 with the HUD
+  composed byte by byte (4 bytes of "nothing" skipped at a time, each
+  pixel through the LUT), 2.7-3.0 with the run list (40 more background
+  rows included).
+- Screens that used to rely on the opaque bands for their black (bonus,
+  selection, name entry, PUSH START) must black those rows themselves.
+- Compare with MAME without timing alignment: for each port screenshot
+  search all MAME snapshots (every 2 frames) and shifts (dx, dy) for the
+  best match of the game rows, then score the band rows with that shift,
+  excluding both HUDs (Psychic 5 `build/rtg-shots/stepC/cmpsearch.py`).
+  Where a snapshot with the same camera exists: game rows 93-100 %, the
+  background under the HUD 91-99 % equal at 4 bits a channel.
+- What the bands had hidden: the port's camera clamp (kept from the AGA
+  216-line window) stops 16 lines lower than the arcade's at the map's
+  bottom, so the frame's last 16 rows show the map's first row wrapped
+  where the arcade shows its last row. A logic change (camera clamp, with
+  the dead zone), left for later: the regression logs depend on it.
