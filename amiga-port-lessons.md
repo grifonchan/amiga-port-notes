@@ -332,6 +332,13 @@ Things that worked in Amiberry and failed on the real machine:
   looked like a new bug after unrelated changes; it was there since the
   first commit. `moveq #0` before the word ops (or `and.l`).
 - No memory-to-memory `sub`/`add`/`cmp`: go through a register.
+- `moveq #n` with n > 127 is only a **warning** in vasm ("using signed
+  operand as unsigned: 167 (valid: -128..127), -89 to fix") and assembles
+  the negative value: as a `dbf` count it loops 65449 times and writes
+  far past the buffer (Psychic 5 RTG, a 4x copy loop: `moveq
+  #RTGW*12/16-1,d0`; caught by the copy self-test crashing). Use `move.w`
+  for loop counts computed from equates, and never filter a build's
+  output so that its warnings are hidden.
 - `bsr.s` / `bra.s` out of range after code grows: use the long forms.
 - A global label in the middle of a routine ends the scope of its local
   `.labels`: add a flag test at the top instead of a second entry point.
@@ -852,3 +859,37 @@ choice after the real-A1200 measures above)**:
   tune -16.9 dB (MAME), -24.3 (old), -14.6 (new, 44.1 kHz); the title
   tune -15.7 / -25.9 / -19.5; an effect ($30) -16.1 / -23.7 / -17.6. Loop joins
   (the step at the wrap over the mean step): median 0.85, was 4.45.
+
+**Scale 4x and a launcher that proposes the scale (step I, 2026-12-01;
+Psychic 5 `gamertg/rtg.s` rtg_copy, `launcher/launcher.s` rtg_probe /
+wb_probe / scale_init)**:
+- A 4x copy writes four rows from registers: with a0 (source), a3/a4
+  (format tables) and a routine contract that keeps a6, four row
+  pointers do not fit; save a6 on the stack around the loop rather than
+  using indexed modes. Card memory still never read; self-test
+  (`-DCOPYTEST`) extended to 4x for RGB16, RGB16PC, RGB15, ARGB32, RGB24.
+- Costs (emulated 040, relative): own 16-bit screen 1280 x 1024 at 4x,
+  copy 7.9-8.9 ms (longest frame 17-18 ms); a 4x window on a 32-bit
+  Workbench 6 ms with few changed rows, 12 ms when all change (longest
+  frame 22-25 ms: the adaptive half rate kicks in). 4x is for PiStorm /
+  Vampire class machines only.
+- Amiberry's uaegfx lists the host screen's size as its largest mode:
+  a headless Xvfb at 1280x1024 gives at most 1280 x 1024 (no room for a
+  1024-line window plus borders), `Xvfb -screen 0 1920x1200x24` adds a
+  1920 x 1200 mode (ID $5099xxxx here) for a 4x window test. The
+  Workbench opened on the 1280 and 1920 modes came out 1024 pixels wide.
+- A launcher that offers display options should probe what the game will
+  find, with the game's own formulas: the Workbench (CGX bitmap, format,
+  depth >= 15; window size = frame x scale + WBorLeft/Right, WBorTop +
+  BarHeight + WBorBottom + 1) and the card's modes (the same
+  NextDisplayInfo / IsCyberModeID walk), then offer only the scales that
+  work for each display, start the window at the largest that fits (the
+  user's request), lower a tooltype that asks for too much, and disable
+  "Window" on a planar Workbench. GadTools: changing a cycle's choices
+  live is `GT_SetGadgetAttrs` with `GTCY_Labels` + `GTCY_Active` (two
+  fixed label arrays, never one edited in place).
+- Test hook: put a small state block (magic + values) in the menu
+  window's `wd_UserData` (+120); the host test finds the window through
+  intuition's screens and reads the menu's state without parsing
+  screenshots.
+
