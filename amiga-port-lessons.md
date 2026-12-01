@@ -915,3 +915,14 @@ Aminet driver/audio/Emu68PWM, and its derivative audiopi), not wanted
 for our users since not every Pi has the jack. No Pi 3 (VC4) HDMI audio
 driver found. Lesson: search Aminet and GitHub forks first; the Emu68
 scene moved fast in late 2026 and much of it is not under michalsc.
+
+**AHI over HDMI on the real A1200 (01-12-2026, Pi 4, Emu68 1.1.0-beta.1):**
+installed AHI 6.6 (ahi.device 68020-60, Prefs/AHI 6.2; AHI 4.18 backed up
+first) + emu68hdmi.audio 4.18 (github.com/arczi84/emu68-hdmi-audio, GPL-3)
+and its AudioModes file; ENVARC/ENV ahi.prefs written by our generator
+(gamertg/ahiprefs.py prefs(0x001F0012, 48000): music unit and units 0-3 on
+"16 bit 48 kHz low latency"); reboot. Psychic 5 with AUDIO=AHI: mode
+001F0012, asked 44100, got 48000 (MixFreq_Query), the 44 kHz sample set;
+the user heard the sound through HDMI. Note: files copied from the PC:
+share to an Amiga partition lost nothing visible, yet the package's
+HDMIDiag said "file not executable" (not investigated; not needed).
