@@ -980,6 +980,18 @@ wb_probe / scale_init)**:
   window's `wd_UserData` (+120); the host test finds the window through
   intuition's screens and reads the menu's state without parsing
   screenshots.
+- **The own RTG screen at 1x by default (user's decision, 2026-12-01)**:
+  writing big frames into an own screen's buffer on a PiStorm is slow
+  (measured 18 ms for a 3x frame in a 1024 x 768 mode), while the Pi (or
+  the card / monitor) scales a small mode to the display for free. So the
+  own screen always takes the smallest 16-bit mode that holds the 1x
+  frame; a bigger scale only when the user forces it with a tooltype /
+  argument (SCALE=n: "whoever does it, does it knowingly"). Windows keep
+  the scale (there the Workbench's resolution is fixed). In the launcher:
+  Display: Screen shows 1X with the Scale cycle disabled (GA_Disabled
+  through `GT_SetGadgetAttrs`, updated live when Display changes) unless
+  the icon carries SCALE=, and SCALE= is passed on only if it came from
+  the user.
 
 
 **AHI through the Pi's HDMI under Emu68 already exists** (checked
