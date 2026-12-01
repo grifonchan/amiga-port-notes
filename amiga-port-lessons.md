@@ -381,9 +381,11 @@ Things that worked in Amiberry and failed on the real machine:
 ### Driving the user's real Amiga with AmiMate (A1200 PiStorm, from 2026-11-30)
 
 The user's A1200 (PiStorm/Emu68, network stack, FamiOS) runs the **AmiMate
-agent** (port 7711; the host is in the AmiMate config, `["amigas"][0]["host"]`:
-192.168.1.58 on 2026-12-01, .67 before). The Python client lives inside the
-AmiMate AppImage on the PC 192.168.1.10: extract it once
+agent** (port 7711). The Amiga's address is **dynamic** (DHCP: .67 one day, .58
+another): never hard-code it, read it each time from the AmiMate config on the PC,
+`~/.config/AmiMate/config.json` `["amigas"][0]["host"]`. The AmiMate application and
+its Python client are on the PC, whose address is fixed (192.168.1.10). The client
+lives inside the AmiMate AppImage on that PC: extract it once
 (`~/AppImages/amimate.appimage --appimage-extract`, e.g. into
 `/tmp/amx_list`), then use its own Python
 (`/tmp/amx_list/squashfs-root/usr/python/bin/python3 -E script.py`) with
