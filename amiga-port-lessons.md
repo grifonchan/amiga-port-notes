@@ -1408,3 +1408,22 @@ Note: AmiMate screenshots no longer show the pointer.
   same copy 15.8 ms on average. The window path with `gpu_window_direct` is fine with FamiGPU on.
   Reported to FamiOS's author; until it changes, with FamiGPU composing prefer a window (or a
   borderless Workbench-sized window) to an own screen for smooth full-screen play.
+- **Full screen with FamiGPU on: a borderless window over the Workbench, not an own screen**
+  (SDK 2026-12-01.2245, the author's answer to the report above; Psychic 5 `gamefami/`, 01-12-2026).
+  `core_gpudirect.h` gained `int gpu_composes(struct Screen *)` (FamiGPU's port, magic and
+  `port->screen == screen`), and FamiCodingKit `FullscreenWindow(on)` (`kit_display.cpp` open_full /
+  finish_full): when asked, or by itself while `gpu_composes(LockPubScreen(NULL))`, the full screen
+  is `OpenWindowTags` on that screen at 0,0 with the screen's whole size, `WA_Borderless`,
+  `WA_Activate` (not backdrop: in front of the other windows, its title bar covered), the picture at
+  the largest whole scale that fits, centred, the rest cleared; the kit's CPU path calls
+  `gpu_window_direct` on it like on any window (`kit_draw.cpp` draw_begin), so FamiGPU shows it
+  directly. Without FamiGPU the kit keeps its own screen. Psychic 5 does the same, with the own
+  screen's keys (no menus there: Esc, F10, the right button, Alt+Return back to the window), a
+  tooltype `FSWINDOW` to force it (tests in the emulator, where FamiGPU is absent), the friend
+  bitmap made again at the full-screen scale (1-4, the CPU copy of the changed rows + the band's
+  `BltBitMapRastPort`, exactly the window's path; 4x on a 1920 x 1080 Workbench), the margins
+  drawn with a black pen (`ObtainBestPen` exact black; `LAYERS_NOBACKFILL` so that nothing paints
+  pen 0 first), the pointer hidden, `gpu_window_direct(fsw, 0)` before `CloseWindow`, the pacing
+  that of the window (same screen: `WaitBOVP` on its ViewPort, no new measurement). Check in the
+  test: the emulator's screenshot is the Xvfb's size, the card's screen at its top left (crop, do
+  not scale, before looking for black margins).
