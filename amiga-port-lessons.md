@@ -926,3 +926,9 @@ and its AudioModes file; ENVARC/ENV ahi.prefs written by our generator
 the user heard the sound through HDMI. Note: files copied from the PC:
 share to an Amiga partition lost nothing visible, yet the package's
 HDMIDiag said "file not executable" (not investigated; not needed).
+
+**Confirmed on the real A1200 (01-12-2026):** with WaitBOVP measured with a
+pause and the logic locked to the display, the Workbench window at 3x and
+4x (1920x1080, 32-bit) shows no tearing anymore; 3x and 4x run fine on
+the Pi 4. The per-tune mixer headroom fixed the CONTINUE music on the
+real machine.
