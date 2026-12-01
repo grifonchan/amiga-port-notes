@@ -1427,3 +1427,17 @@ Note: AmiMate screenshots no longer show the pointer.
   that of the window (same screen: `WaitBOVP` on its ViewPort, no new measurement). Check in the
   test: the emulator's screenshot is the Xvfb's size, the card's screen at its top left (crop, do
   not scale, before looking for black margins).
+- **Is FamiOS there? `SYS:FamiOS/Libs/famicore.library`** (Psychic 5's launcher, 01-12-2026). The
+  SDK has no "FamiOS present" call: its programs, the dock and the desktop open the core library by
+  that path (`include/core/famicore_use.h` `FAMICORE_FILE`; `core_start.c` tells the user to
+  reinstall FamiOS when it is missing), and FamiUpdater keeps it current: a `Lock` on that file (no
+  library loaded) is the test. The emulator cannot run FamiOS, so a test system gets a dummy file at
+  that path from a setup boot (`MakeDir DH0:FamiOS DH0:FamiOS/Libs`, `Echo >...famicore.library`):
+  the launcher never opens it. Note that a FamiOS program usually works on a plain Workbench too (the
+  core is linked in): the check only decides what a launcher offers and starts by default.
+- **Launching a FamiOS program with arguments**: it reads them with `ReadArgs` and a fixed template
+  (`args_read`), so an unknown word (`-PAL`, `WINDOW`, a duplicate switch) makes it print its help
+  and quit. Pass it only the keywords of its template.
+- **Finding the running program in a test**: exec's `ThisTask` may be one of its helper tasks, not
+  the process (FamiOS's `asio` runs a task "FamiOS sound"): look for the process in exec's
+  `TaskReady` / `TaskWait` lists (`pr_CLI` -> `cli_CommandName`) as well.
