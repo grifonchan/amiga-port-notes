@@ -306,6 +306,35 @@ Things that worked in Amiberry and failed on the real machine:
   line on, before any write to the screen memory. Also: do not give the
   system back at all when nothing needs loading (a cache check that treated
   0-byte files as missing made it happen at every scene change).
+- **A stray write only on the real machine (Cadash, 2026-12-01, NOT solved)**: on the
+  PiStorm the credit screen's copper list had its colour MOVEs overwritten (80 bytes of
+  `$FF`, or ~290 bytes of zeros) at every start, never in Amiberry (cycle-exact, fast CPU,
+  chip pre-filled with random values), not with the system's drivers (also with no
+  startup-sequence). What helped to see it:
+  - **The hunk layout differs**: the OS may put a small chip hunk into a hole, so on the
+    real machine `chip` was followed directly by `bufs` while Amiberry had `finchip` in
+    between. A stray write then hits a different object on each machine, or nothing
+    visible. Compare `buf - cop_st` (any two labels) from a dump with the listing's
+    section offsets to find the neighbours.
+  - **A symptom can hide behind leftover registers**: copper MOVEs that are overwritten
+    simply do not happen, so the colour registers keep the previous screen's values. In
+    the normal flow the previous screen used the same palette, so it only showed after a
+    menu that restarted the attract. Look at the list in memory, not at the screen.
+  - **A diagnostic build + a file written at the exit**: record state into a buffer
+    (snapshots, the first change of a watched area found in the vblank with the
+    interrupted PC, all registers, the addresses of a code label and of every section),
+    write it with dos.library after giving the machine back (F10), fetch it with AmiMate
+    and compare with the same run in Amiberry. Checkpoints along the start-up (compare
+    the area after each step) tell when it changes.
+  - **Instrumenting moves it**: each change of the diagnostic build moved the damage
+    (once the D menu went black, once the demo's graphics), the sign of a timing race.
+  - **Count time, not CPU loops**: `waitblit`'s watchdog (queue busy with the blitter
+    idle for N x 256 loops = 2-3 frames on a 68020) lasted microseconds on the PiStorm
+    and restarted the blit queue while the end-of-blit interrupt was only late. Measured
+    in raster lines (VHPOSR) now. Without any watchdog the game hung on the PiStorm: the
+    blitter interrupt really gets lost there. This did not remove the stray write.
+  - Kept as a plaster: a pristine copy of the copper list taken at start-up, put back
+    each time the screen opens. To be looked at again with an RTG version.
 
 ## 6. Tooling that paid off
 
@@ -352,7 +381,8 @@ Things that worked in Amiberry and failed on the real machine:
 ### Driving the user's real Amiga with AmiMate (A1200 PiStorm, from 2026-11-30)
 
 The user's A1200 (PiStorm/Emu68, network stack, FamiOS) runs the **AmiMate
-agent** (host 192.168.1.67, port 7711). The Python client lives inside the
+agent** (port 7711; the host is in the AmiMate config, `["amigas"][0]["host"]`:
+192.168.1.58 on 2026-12-01, .67 before). The Python client lives inside the
 AmiMate AppImage on the PC 192.168.1.10: extract it once
 (`~/AppImages/amimate.appimage --appimage-extract`, e.g. into
 `/tmp/amx_list`), then use its own Python
