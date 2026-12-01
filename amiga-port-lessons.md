@@ -1151,3 +1151,9 @@ refresh and colours). The SDK's core is C, compiled into the program.
   without it no file is written. A menu item whose label is only known
   after the window is up: attach the menus again (`menubar_detach` +
   `menubar_attach`, ticks restored), never from inside a menu action.
+
+**Confirmed on the real A1200 (01-12-2026):** with VideoCore.card 2.0 and
+the monitor icon's `SOFTSPRITE=Yes` turned off (in parentheses), the
+mouse pointer is the driver's hardware sprite (an HVS plane) and the
+trails under FamiOS / FamiGPU are gone; the pointer is fine at the edges.
+Note: AmiMate screenshots no longer show the pointer.
