@@ -316,6 +316,52 @@ Things that worked in Amiberry and failed on the real machine:
 - **Bisecting a regression**: `git worktree add` at an old commit, symlink
   build/ roms/ tools/, rebuild there; compare under the same test.
 
+### Driving the user's real Amiga with AmiMate (A1200 PiStorm, from 2026-11-30)
+
+The user's A1200 (PiStorm/Emu68, network stack, FamiOS) runs the **AmiMate
+agent** (host 192.168.1.67, port 7711). The Python client lives inside the
+AmiMate AppImage on the PC 192.168.1.10: extract it once
+(`~/AppImages/amimate.appimage --appimage-extract`, e.g. into
+`/tmp/amx_list`), then use its own Python
+(`/tmp/amx_list/squashfs-root/usr/python/bin/python3 -E script.py`) with
+`sys.path.insert(0, ".../squashfs-root/usr/share/amimate/server")`,
+`import amimate_client as c`, `am = c.Amiga(host, token, timeout=...)`;
+host and token from `~/.config/AmiMate/config.json` `["amigas"][0]` on .10.
+**Never print the token.** Calls: `.info()`, `.shell(cmd)` -> (rc, output)
+(several commands separated by newlines in one call), `.read_file`,
+`.write_file`, `.list_dir`, `.key(raw)` (press; `raw|0x80` release),
+`.click(x, y)`, `.screenshot()` -> PNG bytes. One client at a time: open,
+do the work, `.close()`; retry the connection a few times (it may answer
+"busy" or be rebooting).
+
+- **Scripts, not one-liners**: the remote shell on .10 is fish; write the
+  Python script locally, `scp` it to .10, run it with `ssh .10 'bash -c
+  "..."'`. Copy screenshots back with `scp` and look at them.
+- **Transferring files**: put them on the shared drive first
+  (`/mnt/Giochi/AmigaShare/<folder>` on .10, `scp` / `rsync` without
+  `--delete`; the Amiga sees it as `PC:`), then copy them onto an Amiga
+  partition with an AmiMate shell command, e.g. `MakeDir Dati:X` and
+  `Copy PC:X/#? Dati:X ALL CLONE QUIET`, and check with `List`. The user
+  asked to keep test folders on **Dati:** (loading ~10 MB from `PC:` over
+  the network took ~25 s, from Dati: < 8 s). An executable copied this way
+  once said "file not executable" (HDMIDiag) even with `rwed` set: if that
+  happens, compare checksums before blaming the program.
+- **Before deleting or replacing** anything on the Amiga: `List` it first,
+  save user files (high scores `p5hi`, options) aside and put them back
+  (`Copy ... CLONE`); back up system files (e.g. DEVS:ahi.device, DEVS:AHI,
+  DEVS:AudioModes, ENVARC:Sys/ahi.prefs into `Dati:AHI-backup-418`) before
+  installing anything, and tell the user how to roll back.
+- **Launching a test**: `CD <folder>` then `Run >NIL: prog ARGS` in one
+  shell call, wait, screenshot, send keys (raw codes: digits 1-9 = $01-$09,
+  `5` = $05 coin, `1` = $01 start, F10 = $59), screenshot again. Read the
+  program's own log file (`Type <folder>/p5.log`) for what happened inside:
+  a `-DDIAG` build that appends one line per OS call localises hangs.
+- **Scope**: the user allowed AmiMate on the real machine for the RTG
+  version's tests (the OS stays alive). Native AGA/ECS builds take the
+  machine over: the agent freezes while they run. Never reboot or install
+  without the user's go; read-only checks (`Version`, `List`, `Avail`) are
+  fine.
+
 ## 7. vasm / 68020 pitfalls hit
 
 - `divu.w` with a dirty upper word in the dividend: always `moveq #0` /
