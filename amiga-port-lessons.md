@@ -175,6 +175,15 @@ Psychic 5 repository (`vibechic5`, branch `v2-proto`, folder `game/`).
 - **Quit / restart from anywhere** (F10 / F9): save the stack pointer at the
   game's entry and restore it from the keyboard handler, after waiting for
   the blit queue to empty; simpler than unwinding every screen loop.
+- **A Ctrl+letter quit key** (Ctrl+Q beside F10, Psychic 5 2026-12-01):
+  with the machine taken (CIA serial port, or a WHDLoad level 2 queue)
+  track the raw Ctrl code yourself ($63 down / $E3 up) and test it before
+  any other use of the letter (a cheat key on Q); clear the flag whenever
+  the machine is taken back after a load (the release may have gone to the
+  OS). With the OS running (IDCMP_RAWKEY) use the message's qualifier
+  (IEQUALIFIER_CONTROL, bit 3) instead: a Ctrl released while another
+  window was active would leave a tracked flag stuck. Turning the letter
+  into the F10 code in the key ring keeps one quit path.
 - **Testing the exit**: a startup-sequence with an `echo` after the game,
   and a screenshot a few seconds after the quit: the shell window with the
   text = the system is back (Exec alive is not enough: read ExecBase's
