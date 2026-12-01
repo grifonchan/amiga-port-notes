@@ -997,6 +997,51 @@ pause and the logic locked to the display, the Workbench window at 3x and
 the Pi 4. The per-tune mixer headroom fixed the CONTINUE music on the
 real machine.
 
+**Mouse pointer trails on the Workbench (01-12-2026, A1200, Pi 4,
+rtg.library 40.3945, VideoCore.card 2.0 our build, FamiOS with FamiGPU
+"Boost GPU windows" on):** copies of the pointer stay on the desktop
+(seen in an AmiMate screenshot: three whole pointers and a piece of one,
+so they are *in the Workbench bitmap*, not a display artefact). Cause: the
+monitor icon of the Emu68 Imager (and of emu68-hatcher, which copies it:
+github.com/rootrootde/emu68-hatcher, `configure_hardware.py`
+VIDEOCORE_TOOLTYPES) has `SOFTSPRITE=Yes`: rtg.library then draws the
+pointer *into the framebuffer* (save-under buffer, restored on every
+move). Anything that reads or writes the screen's pixels behind
+rtg.library's back keeps the pointer it read and later puts it back where
+rtg.library has already erased it. FamiGPU is such a thing: its symbols
+(`damage_*`, `read_surface`, `read_pixels_as`, `write_pixels`,
+`gl_direct_screen`, `note_rectfill`/`note_text`/`note_scroll` patches)
+show a damage-tracking compositor that reads window rectangles from the
+screen into textures and draws the composed result back onto the screen.
+Software pointer + a compositor = trails; with VideoCore 1.5 too.
+- **The driver has a real hardware cursor**: BIF_HARDWARESPRITE, SetSprite,
+  SetSpritePosition, SetSpriteImage, SetSpriteColor (VC4 and VC6): an
+  extra HVS plane, 32x48, 2-bit palette image, colours with alpha
+  `VC4_SPRITE_OPACITY` (0-255, default 255 = opaque), placed after the
+  screen's plane in the display list, so it is never in the bitmap (and
+  never in screenshots). `SoftSpriteFlags` = 0: hardware in every format.
+- **rtg.library 40.3945 uses it** (disassembly, around h4:$11FF2): if
+  MouseImage is set and the bit of the screen's RGBF format in
+  SoftSpriteFlags is clear it calls SetSpritePosition, SetSpriteImage,
+  SetSprite(TRUE) (return value ignored); otherwise the soft sprite. The
+  SOFTSPRITE tooltype ("use software sprite in all modes", P96 guide)
+  forces the latter. BIGSPRITE makes rtg.library pass a doubled image.
+- **Why the Imager set SOFTSPRITE**: no stated reason found online; the
+  1.5 driver's hardware sprite had real faults, fixed by flype in 2.0
+  (PR #3, Oct 2026, commits 9b6ba8b, cbc32fd, 114a47a, 4e912ac, dca1839):
+  wrong position near the top / left edges (position-word masks, unsigned
+  division of a negative hot spot), a jump on shape change on scaled or
+  panned screens, BIGSPRITE writing 4x past the 32x48 buffer, and a
+  shifted copy of the pointer for a whole frame when the position was
+  written mid-frame (now written at the vertical blank by the interrupt;
+  checked by flype on a Pi 4 with rtg.library 43.787).
+- **Fix**: with VideoCore.card 2.0 put SOFTSPRITE in parentheses (keep
+  BIGSPRITE off), reboot. Rollback: remove the parentheses. To be
+  confirmed on the machine: no trails, pointer shape and colours right
+  with rtg.library 40.3945, pointer visible over FamiGPU-composed windows.
+  A quick check of the cause without touching the driver: FamiGPU's Boost
+  GPU windows off -> the trails should stop even with SOFTSPRITE.
+
 ## 10. A FamiOS version (C shell on the FamiOS core, asm engine; Psychic 5 `gamefami/`, 2026-12-01)
 
 FamiOS (a desktop on AmigaOS 3.2 + RTG; its SDK is Apache-2.0) wants every
