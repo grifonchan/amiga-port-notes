@@ -1368,3 +1368,11 @@ Note: AmiMate screenshots no longer show the pointer.
   screen's own bitmap (`SB_SCREEN_BITMAP`, buffer 0) only, so any fill
   there leaves the two buffers' borders different and the border
   flashes at every flip (seen on the A1200).
+
+- **FamiGPU slows an own RTG screen it does not compose** (measured 01-12-2026 on the A1200, Pi 4,
+  VideoCore.card 2.0 d0f55d7, Psychic 5 `gamefami/` full screen, 320x256 16-bit, double-buffered):
+  with "Boost GPU windows" off, flips one frame (16.7 ms), the CPU copy of a 224x256 frame into the
+  back buffer 0.3 ms, 0-3 blanks missed in 600; with it on, flips 50 ms (3 frames, 19.6 Hz) and the
+  same copy 15.8 ms on average. The window path with `gpu_window_direct` is fine with FamiGPU on.
+  Reported to FamiOS's author; until it changes, with FamiGPU composing prefer a window (or a
+  borderless Workbench-sized window) to an own screen for smooth full-screen play.
