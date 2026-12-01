@@ -1093,25 +1093,43 @@ with 2.0 (BIF_VBLANKINTERRUPT), while WaitBOVP becomes exact (16.68 ms).
   with count 1, then SetInterrupt(TRUE); the SoftInterrupt (h4:$15338: $65FC
   for DoubleBufferList, $6804 for WaitQ) replies when the count reaches 0,
   i.e. at the next vblank interrupt.
-- **Cause**: VideoCore's SetPanning busy-waits for the blank (HVS line =
-  height) before writing the display list, so the pixelvalve's
-  VFP_START of that same blank is raised (or about to be) while the source
-  is off; SetInterrupt(TRUE) -> VBlank_Arm clears it as stale, the
-  messages come one blank late, the program draws then, and its next
-  ChangeScreenBuffer waits for the following blank.
-- **Fix** (in our build, not tested on the machine yet): SetPanning marks a
-  switch (`vc4_FlipDone`, only with the interrupt); the SetInterrupt(TRUE)
-  that follows calls `Cause(&bi->SoftInterrupt)` at once if a DBufInfo
-  waits (the HVS has finished the old buffer, the new list is taken at the
-  next frame: the same moment rtg.library replies without the interrupt).
-  Every SetInterrupt clears the mark. WaitBOVP/WaitTOF unchanged.
-- **Lesson**: with a P96 driver that has BIF_VBLANKINTERRUPT, SetPanning
-  is expected to latch (hardware takes the new address at the next frame)
-  and not to wait: rtg.library brackets it with SetInterrupt(FALSE/TRUE)
-  and counts the reply from the *next* interrupt. A SetPanning that waits
-  for the blank eats that interrupt. A game measuring flip periods (the
-  time between SafeMessages) sees this directly: 2x the refresh = this bug.
-  With FamiGPU on, 2.0 gave 50 ms (three frames): a separate issue.
+- **First guess (98d18b6), wrong**: "SetPanning waits for the blank and
+  VBlank_Arm clears that blank's status as stale". A trace on the machine
+  showed no blank lost, and the fix never ran: two buffers of the same
+  width and format take SetPanning's `offset_only` path, which only writes
+  the new address into the live display list (no wait, no mark).
+- **Measured cause** (tracing build 4071fe9: an event ring in the driver,
+  `vctrace FLIPTEST` / `DUMP`, Pi system timer, PV status, HVS line;
+  return addresses mapped to h4 offsets): every ChangeScreenBuffer took
+  **three** vblank interrupts (FLIPTEST 50 ms a loop, a drawing game 33.4):
+  (1) SetInterrupt(FALSE) $11D14, SetPanning $11D42, WaitVerticalSync(FALSE)
+  $11D4E spinning to the end of the frame (HVS line = height; the PV
+  front-porch interrupt 150 us later), as 1.5 does; (2) rtg.library's own
+  task put in WaitQ + SetInterrupt(TRUE) from $12264: served only at the
+  next interrupt, a whole frame later; (3) then the DBufInfo (count 1) +
+  SetInterrupt(TRUE) from $67C4: one more frame. With polling (1.5) steps 2
+  and 3 are WaitVerticalSync calls that return at once inside the blank.
+- **Fix** (emu68-vc4-vblank, branch vblank, after 4071fe9; not yet run on
+  the machine): the driver follows a flip. SetPanning brackets the write
+  that changes what is shown (VBlank_FlipBegin: Disable + source armed;
+  VBlank_FlipEnd: pending; if the PV front-porch status is already set
+  after the write, count from the blank after). At the blank that takes it
+  the flip is "shown" until the next blank (who already waits is served by
+  that blank); in that frame SetInterrupt(TRUE) causes the soft interrupt
+  at once, at most once for WaitQ and once for DoubleBufferList. The
+  source stays on while a flip is followed (one extra interrupt per flip).
+  Plain WaitTOF/WaitBOVP loops with no flip are unchanged; another task's
+  WaitTOF starting in the frame after a flip can be woken once early (as
+  with polling).
+- **Lesson**: with BIF_VBLANKINTERRUPT, rtg.library 40.3945 waits for "the
+  next interrupt" twice inside a ChangeScreenBuffer that already waited for
+  the blank, so a plain "Cause at every vblank" driver costs two extra
+  frames per flip; the driver must know a flip was just taken and serve
+  the waits of that frame at once. A trace ring in the driver (timer,
+  hardware status, caller addresses) found in one run what reading the
+  disassembly guessed wrong. Flip period = 2x or 3x the refresh = this.
+  With FamiGPU on, 2.0 gave 50 ms (three frames) even in games: probably
+  the same three steps (to recheck with the fixed driver).
 
 ## 10. A FamiOS version (C shell on the FamiOS core, asm engine; Psychic 5 `gamefami/`, 2026-12-01)
 
