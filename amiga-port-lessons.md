@@ -1127,3 +1127,27 @@ refresh and colours). The SDK's core is C, compiled into the program.
   immediate count only). The FamiOS build guards every one anyway
   (`move.l Dn,Dn` after it, refused where the next instruction reads V, or
   N / Z of a 64-bit product, which the move would change).
+- **Measured on the real A1200 (PiStorm Pi 4, FamiOS with ogles3 1.0,
+  VideoCore.card 2.0, Workbench 1920 x 1080 32-bit), a 224 x 256 RGB565
+  frame drawn by the CPU, shown in a 3x window, per-frame averages:**
+  - the CPU's way (changed rows converted into a friend bitmap of the
+    screen, the band blitted into the window): engine 0.8 ms, row copy
+    0.3, blit 0.5, work 1.8 ms; the picture in the window 0.6 ms after
+    the blank, no tearing; ~5% of the blanks missed;
+  - the GPU without FamiGPU (the view's own bitmap): `aglSwapBuffers`
+    5.9 ms + the blit of the whole content 1.6 -> work 9.2 ms, shown
+    7.6 ms after the blank (tearing), ~20% missed;
+  - the GPU shared with FamiGPU ("Boost GPU windows" on: the texture
+    handed over, `glFinish` + Signal): `glFinish` 14.3-14.6 ms -> work
+    16-17 ms, ~60% missed (~37 fps).
+  The cost is ogles3 / FamiGPU synchronisation, not the drawing (our
+  shader is one triangle reading a storage buffer). **Decision for a
+  CPU-drawn game: the CPU's way by default, the GPU only on request**
+  (Psychic 5: tooltype / argument `GPU`; the View menu has a disabled
+  item naming the way in use, "Picture: CPU" / "Picture: GPU (FamiGPU)" /
+  "Picture: GPU (own bitmap)"). Composing the frame on the GPU (tiles,
+  sprites, blends) would not help while one present costs 6-15 ms. A
+  timing log in PROGDIR: is worth keeping behind a tooltype (`LOG`):
+  without it no file is written. A menu item whose label is only known
+  after the window is up: attach the menus again (`menubar_detach` +
+  `menubar_attach`, ticks restored), never from inside a menu action.
