@@ -1157,3 +1157,50 @@ the monitor icon's `SOFTSPRITE=Yes` turned off (in parentheses), the
 mouse pointer is the driver's hardware sprite (an HVS plane) and the
 trails under FamiOS / FamiGPU are gone; the pointer is fine at the edges.
 Note: AmiMate screenshots no longer show the pointer.
+
+**FamiGPU and a CPU-drawn window; the full screen as an own screen (01-12-2026):**
+- Measured on the real A1200 (PiStorm Pi 4, VideoCore.card 2.0, FamiOS's
+  "Boost GPU windows" on, so FamiGPU composes the whole Workbench): the
+  same CPU path in a 4x window stuttered: blank measured irregular
+  (58.4 Hz), the window blit 2.4 ms average up to 13 ms, waits up to
+  57 ms, 27% of the blanks missed. Without FamiGPU: 1.8 ms of work, 5%
+  missed, smooth. FamiGPU composes only the Workbench's screen, not
+  other screens: **for a smooth full screen open an own RTG screen**
+  rather than maximising the window.
+- The own screen (Psychic 5 `gamefami/fami.c`, `enter_full` /
+  `leave_full`), gamertg's recipe in C: the smallest 16-bit mode
+  (RGB16 / RGB16PC, `NextDisplayInfo` + `IsCyberModeID` +
+  `GetCyberIDAttr`) that holds the chosen scale (4 -> 3 -> 2 -> 1), the
+  picture at the largest whole scale the mode holds, centred;
+  `AllocScreenBuffer` (SB_SCREEN_BITMAP, SB_COPY_BITMAP), the safe
+  messages to a port of ours, `DispMessage.mn_ReplyPort` NULL; the whole
+  frame written through `LockBitMapTagList` into the buffer not shown;
+  pacing: 10 flips each until the other buffer's safe message, the
+  shortest of the last 8 at 2 ms or more -> the flips wait for the blank
+  and their median is the refresh; then a flip (or a safe wait) blocked
+  0.5 ms or more *is* the blank (the next tick does not wait), and that
+  blocked time is not work for the half-rate decision. The screen's own
+  bitmap shown again before the buffers are freed.
+- **Clear both buffers by hand**: a 16-bit screen's `SetRast(rp, 0)` /
+  the bitmap OpenScreen gives is the colour map's pen 0 (grey on the
+  default palette), not black: zero the memory through LockBitMap.
+- **No Amiga menus on a double-buffered screen**: Intuition renders
+  menus into the screen's RastPort bitmap, not the buffer on display
+  (FamiCodingKit's own double-buffered native screen traps the right
+  button too, `kit_native.cpp`; its menus on the full screen are only on
+  its single-buffered card screen). A backdrop borderless window, the
+  pointer hidden (an empty sprite in chip RAM), `WA_RMBTrap`: the right
+  button, Esc, Alt+Return or F10 go back to the window (F10 then opens
+  the window's File menu), Ctrl+Q quits. Do the switches outside any
+  menu action or message loop (a flag read by the main loop), keep the
+  Workbench window open behind (its messages served; `lay_out` / the
+  friend bitmap only on the way back: the copy's scale and format are
+  global in the engine).
+- `famios_conform.py`: Ctrl+F is Find in every program (no shortcut on a
+  "Full screen" item: Alt+Return as FamiCodingKit), and every window,
+  the backdrop one too, takes `window_refresh_tag()`.
+- Testing the flip-paced path in the emulator (uaegfx flips at once,
+  `WaitBOVP` returns at once): a build option that makes
+  `ChangeScreenBuffer` and `WaitBOVP` wait for a simulated n Hz blank on
+  the E-clock (`-DFAMI_FAKEFLIP=6080`) exercises the lock, the safe
+  messages and the half rate.
