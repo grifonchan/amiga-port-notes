@@ -342,6 +342,15 @@ Things that worked in Amiberry and failed on the real machine:
 - `bsr.s` / `bra.s` out of range after code grows: use the long forms.
 - A global label in the middle of a routine ends the scope of its local
   `.labels`: add a flag test at the top instead of a second entry point.
+- A cursor that moves between fixed places (a menu arrow that also
+  blinks): erase the **old** place before storing the new choice, or
+  simply erase every place it can be, as the arcade does each frame.
+  Psychic 5 CONTINUE ? (all four versions, 2026-12-01): the erase used the
+  choice already updated, so a move while the arrow was shown left a
+  second arrow (one per colour) until the end of the screen; a move while
+  it blinked off was fine, so it showed up only sometimes, and more often
+  where the frame timing differed (RTG). The arcade (39BD, 3B6F) clears
+  the whole column of both places every frame, then draws the arrow.
 - Clobbered registers after a helper call (a `bsr` that sets d0) silently
   aborted a sequence; reload loop variables after calls.
 - `pkill -f PATTERN` matches the shell running it: use exact PIDs.
