@@ -987,3 +987,89 @@ pause and the logic locked to the display, the Workbench window at 3x and
 4x (1920x1080, 32-bit) shows no tearing anymore; 3x and 4x run fine on
 the Pi 4. The per-tune mixer headroom fixed the CONTINUE music on the
 real machine.
+
+## 10. A FamiOS version (C shell on the FamiOS core, asm engine; Psychic 5 `gamefami/`, 2026-12-01)
+
+FamiOS (a desktop on AmigaOS 3.2 + RTG; its SDK is Apache-2.0) wants every
+program to share one "app contract" (menus in the window and on the screen,
+splash, About, Shell arguments with `-h`, one copy running, FamiOS's
+refresh and colours). The SDK's core is C, compiled into the program.
+
+- **Toolchain on Linux without PowerShell**: Bartman's m68k-amiga-elf GCC
+  15.1 is inside the VS Code extension's release file
+  (`github.com/BartmanAbyss/vscode-amiga-debug/releases/download/1.8.2/
+  amiga-debug-1.8.2.vsix`, a zip of 200 MB): its `extension/bin/linux`
+  (gcc, ld, objdump, elf2hunk, a vasm) is the whole toolchain; `chmod -R
+  u+x` it. `build.ps1` is only: gcc -S of the program's .c files and every
+  `include/core/*.c` (the file with `PROGRAM()` first), the SDK's
+  `tools/emu68_mul_fix.py` over the .s files, gcc link with
+  `--emit-relocs,--gc-sections,-Ttext=0`, `elf2hunk`, `tools/hunk_zero_pad.py`:
+  a 40-line bash script does the same (`gamefami/build.sh`). The core alone
+  compiles in ~4 s; HelloWindow comes out at 90 KB as the docs say.
+- **Linking a vasm engine into that ELF**: `vasm -Felf`, but first every
+  `section NAME,TYPE` rewritten to `.text` / `.data` / `.bss` (elf2hunk and
+  the default linker script expect those; a hunk build made a hunk per
+  name), the chip types to plain ones when nothing in them is for the
+  custom chips, and one `cnop 0,8` at the start of the first data and BSS
+  section (else the ELF section is only 2-aligned and the long-aligned
+  buffers after it are not). elf2hunk refuses PC-relative relocations to
+  other sections: a hunk-format engine has none (vasm resolves its own
+  PC-relative references). The toolchain's vasm took a variable named
+  `vbr` for the control register: assemble with the repo's vasm 2.0f.
+  A global label inside a routine ends the local `.label` scope there too
+  (an undefined ` p5_run .on` at link time).
+- **An asm engine with its own loops inside a C shell: a coroutine.** The
+  engine waited for its frames in many places (title, menus, game over,
+  the game). Instead of turning it inside out, run it on its own stack and
+  switch back to C at each frame boundary: `p5_run` (C calls it) saves
+  d2-d7/a2-a6 and sp, switches to the engine's stack (first time: jumps to
+  its start), the engine's frame wait (`rtg_tick`) saves all registers and
+  sp and switches back with a reason code (tick / frame drawn / show now /
+  ended). Swap the task's `tc_SPLower` / `tc_SPUpper` (+58, +62) with the
+  stack. The C shell then owns the window loop, the menus (modal: the game
+  simply is not resumed while a menu or requester is up) and the timing;
+  the engine is unchanged and the exact regression logs stayed identical.
+- **The FamiOS core runs on a plain Workbench**: menus, theme, splash,
+  `screen_begin`, `app_begin` worked in the emulated AmigaOS 3.2 without
+  FamiOS installed (useful: no FamiOS image is needed for the CPU path's
+  tests). `tools/famios_conform.py --name X file.c` checks the contract
+  statically; its `ask-agent` rule wants an agent action in
+  `menubar_attach` (not -1) unless the program is the agent itself.
+- **F10 belongs to FamiOS's menu bar** (`menubar_key`); a game that quit
+  on F10 keeps that inside (the shell sends F10 to the engine for Quit, the
+  close gadget, Ctrl+Q). Ctrl+letter arrives as RAWKEY with the qualifier
+  when only IDCMP_RAWKEY is asked: `key_command(qualifier)`,
+  `key_plain(code, qualifier)` -> `menubar_shortcut`.
+- **Sound through the core's asio**: `asio_start(&asio, rate, block,
+  0 or ASIO_PAULA_ONLY, render, data)` runs `render(WORD *stereo, frames,
+  data)` in its own process (priority 20) and plays through AHI unit 0
+  (CMD_WRITE requests at the program's rate) or, when AHI is missing or
+  silent for 0.4 s, Paula straight (both channel pairs, 14 bits, ~28.6
+  kHz: the program's rate is averaged down, never up: render at 28.6 kHz
+  or more). A mixer that already filled AHI sound buffers from a hook
+  (16-bit stereo, the tick counted in output samples) is the render
+  function as it is; pause it with its own flag (silence, its time
+  frozen) while the shell is in a modal menu, and quiet it (flag + wait
+  for a fill under way) before its memory is freed, as asio keeps calling
+  until `asio_stop`.
+- **Presenting a CPU-drawn RGB565 frame through the GPU** (ogles3 on the
+  Pi 4; FamiOS's `gpu_view_*`): one triangle over the view, the frame in a
+  shader storage buffer (two, in turn, `glMapBufferRange` with
+  `GL_MAP_INVALIDATE_BUFFER_BIT`, `CopyMemQuick`), the fragment shader
+  reads `p[i >> 1]`: the 68k's long as the shader's uint (the SDK's kit:
+  RGBA bytes come out `.wzyx`), the first pixel in the top half; position
+  from `gl_FragCoord` (y up: flip with the view's height), the picture's
+  rectangle and the view's height as integer uniforms (no floats in a
+  soft-float program), black outside. Needs
+  `GL_MAX_FRAGMENT_SHADER_STORAGE_BLOCKS` > 0, else the CPU's path.
+  (Written 2026-12-01, to try on the real Pi 4.)
+- **Auditing hand-written asm for the Emu68 multiply fault**: assemble the
+  engine with `vasm -Felf` (sections renamed as above) and pipe
+  `m68k-amiga-elf-objdump -d` into the SDK's `tools/emu68_mul_scan.py`; a
+  source-level scan (Psychic 5 `gamefami/mulscan.py`: a mul[su].l, then
+  within 12 straight-line instructions an `lsr.l Dx,Dn` on its result
+  before anything else writes it) gives file and line. All five Psychic 5
+  versions: none (5-27 32-bit multiplies each; two `lsr.l #2` by an
+  immediate count only). The FamiOS build guards every one anyway
+  (`move.l Dn,Dn` after it, refused where the next instruction reads V, or
+  N / Z of a 64-bit product, which the move would change).
