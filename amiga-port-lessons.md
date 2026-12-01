@@ -1131,6 +1131,33 @@ with 2.0 (BIF_VBLANKINTERRUPT), while WaitBOVP becomes exact (16.68 ms).
   With FamiGPU on, 2.0 gave 50 ms (three frames) even in games: probably
   the same three steps (to recheck with the fixed driver).
 
+**A spinning WaitVerticalSync steals the CPU from same-priority tasks
+(01-12-2026, A1200, Pi 4, VideoCore.card 1.5 and 2.0).** Games lost about
+100 frames in 10 s (ChangeScreenBuffer sometimes 80-116 ms, a 1.2 ms CPU
+copy sometimes 18 ms) with either driver. A probe task spinning at pri 0 on
+the E-clock (`emu68-vc4-vblank/test/stallmon.c`) on an idle Workbench: 37%
+of the CPU gone, gaps of 5-18 ms spaced by multiples of 16.87 ms (the
+*chipset* vblank, 59.28 Hz) whose length is a sawtooth (13 -> 5 ms over
+0.7 s, then 17.5): a task woken at the chipset blank busy-waiting until the
+*HDMI* blank (59.95 Hz), the wait sliding with the phase between the two.
+- VideoCore.card's WaitVerticalSync (1.5 and 2.0) spins on the HVS line up
+  to a whole frame; rtg.library 40.3945 calls it from the code that shows a
+  bitmap (h4:$11A36: ChangeScreenBuffer, LoadView / ScrollVPort), in the
+  caller's task. rtg.library has no VERTB server of its own; its task
+  "Picasso96" runs at pri 0, like games.
+- Fix (emu68-vc4-vblank, branch vblank): with the vblank interrupt, the
+  start of the blank (WaitVerticalSync(FALSE), the wait before a new display
+  list) sleeps: the task on a private list, Wait(SIGF_SINGLE) under Disable,
+  the interrupt handler Signal()s it at the blank. Spins only in an
+  interrupt / supervisor (stack outside the task's), without the interrupt,
+  or with DPMS. Not yet confirmed on the machine (trace events name the
+  task and the caller).
+- Lesson: on a card whose blank is not the chipset's, any busy-wait for the
+  card's blank from a task woken by the chipset's blank costs a sliding
+  part of every frame; a pri-0 game loses CPU to it in round robin. Measure
+  stolen CPU with a spinning probe before blaming the game, and look at the
+  gap spacing (whose clock) and length (whose phase).
+
 ## 10. A FamiOS version (C shell on the FamiOS core, asm engine; Psychic 5 `gamefami/`, 2026-12-01)
 
 FamiOS (a desktop on AmigaOS 3.2 + RTG; its SDK is Apache-2.0) wants every
