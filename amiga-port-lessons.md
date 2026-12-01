@@ -1078,6 +1078,41 @@ Software pointer + a compositor = trails; with VideoCore 1.5 too.
   A quick check of the cause without touching the driver: FamiGPU's Boost
   GPU windows off -> the trails should stop even with SOFTSPRITE.
 
+**Double buffering flips every other frame with the VideoCore.card 2.0
+vblank interrupt (01-12-2026, A1200, Pi 4, rtg.library 40.3945; driver work
+in `emu68-vc4-vblank`, branch `vblank`, commit 98d18b6).** Measured: a
+game's own screen (AllocScreenBuffer / ChangeScreenBuffer, waits for the
+SafeMessage before drawing) flips 16.7 ms apart with 1.5 (polling), 33.4 ms
+with 2.0 (BIF_VBLANKINTERRUPT), while WaitBOVP becomes exact (16.68 ms).
+- **rtg.library 40.3945 ChangeScreenBuffer** (disassembly h4:$6646; the
+  display switch h4:$12822 -> h4:$11A36): SetInterrupt(FALSE) ($11D0A),
+  SetPanning ($11D1A), WaitVerticalSync(FALSE) ($11D44). Without the
+  interrupt flag (h4:$66B4): WaitVerticalSync(FALSE), (TRUE), then ReplyMsg
+  of SafeMessage (dbi+$08) and DispMessage (dbi+$28) at once. With it
+  (h4:$6728-$67C6): both links of the DBufInfo into DoubleBufferList ($612)
+  with count 1, then SetInterrupt(TRUE); the SoftInterrupt (h4:$15338: $65FC
+  for DoubleBufferList, $6804 for WaitQ) replies when the count reaches 0,
+  i.e. at the next vblank interrupt.
+- **Cause**: VideoCore's SetPanning busy-waits for the blank (HVS line =
+  height) before writing the display list, so the pixelvalve's
+  VFP_START of that same blank is raised (or about to be) while the source
+  is off; SetInterrupt(TRUE) -> VBlank_Arm clears it as stale, the
+  messages come one blank late, the program draws then, and its next
+  ChangeScreenBuffer waits for the following blank.
+- **Fix** (in our build, not tested on the machine yet): SetPanning marks a
+  switch (`vc4_FlipDone`, only with the interrupt); the SetInterrupt(TRUE)
+  that follows calls `Cause(&bi->SoftInterrupt)` at once if a DBufInfo
+  waits (the HVS has finished the old buffer, the new list is taken at the
+  next frame: the same moment rtg.library replies without the interrupt).
+  Every SetInterrupt clears the mark. WaitBOVP/WaitTOF unchanged.
+- **Lesson**: with a P96 driver that has BIF_VBLANKINTERRUPT, SetPanning
+  is expected to latch (hardware takes the new address at the next frame)
+  and not to wait: rtg.library brackets it with SetInterrupt(FALSE/TRUE)
+  and counts the reply from the *next* interrupt. A SetPanning that waits
+  for the blank eats that interrupt. A game measuring flip periods (the
+  time between SafeMessages) sees this directly: 2x the refresh = this bug.
+  With FamiGPU on, 2.0 gave 50 ms (three frames): a separate issue.
+
 ## 10. A FamiOS version (C shell on the FamiOS core, asm engine; Psychic 5 `gamefami/`, 2026-12-01)
 
 FamiOS (a desktop on AmigaOS 3.2 + RTG; its SDK is Apache-2.0) wants every
