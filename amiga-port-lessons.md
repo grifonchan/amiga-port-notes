@@ -1228,3 +1228,27 @@ Note: AmiMate screenshots no longer show the pointer.
   `ChangeScreenBuffer` and `WaitBOVP` wait for a simulated n Hz blank on
   the E-clock (`-DFAMI_FAKEFLIP=6080`) exercises the lock, the safe
   messages and the half rate.
+- **FamiGPU and a window drawn by the CPU: `gpu_window_direct`** (SDK
+  2026-12-01.1640, `include/core/core_gpudirect.h`, no GPU library
+  needed). With FamiBoost's GPU windows on, FamiGPU composes the
+  Workbench: everything a window draws is read back and uploaded to the
+  GPU (13-23 ms a frame on the Pi 4 for a game-sized window). Its game
+  mode shows the active window directly, but by itself only when the
+  window redraws about 7/8 of its area for ~1.5 s, and it ends after 2 s
+  without that: a game that blits only the rows that changed never gets
+  there. Call `gpu_window_direct(win, 1)` after the window opens, again
+  for a window opened anew or on the way back from an own screen (cheap:
+  the same window is found in its slot), and `gpu_window_direct(win, 0)`
+  before `CloseWindow` (frees the slot in FamiGPU's port). Only for the
+  CPU's picture: a GPU view (`gpu_view_*`) is already handed to FamiGPU
+  as a texture, an own screen is never composed. It returns false (and
+  does nothing) without FamiGPU, with an older one, or when FamiGPU does
+  not compose that window's screen: harmless in the emulator. Say in the
+  UI which case holds (Psychic 5: View's first item "Picture: CPU (shown
+  directly)").
+- **Switching to a new SDK copy**: the build compiles every
+  `include/core/*.c` (as build.ps1), so new core modules come in by
+  themselves (2026-12-01.1640 added ~25: clock, crc, emu68, gpudirect,
+  machine, ...; `--gc-sections` drops the unused); keep the SDK path one
+  variable at the top of the build script, overridable from the
+  environment, and rerun the new SDK's `famios_conform.py`.
