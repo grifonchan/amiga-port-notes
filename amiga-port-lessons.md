@@ -1264,3 +1264,27 @@ Note: AmiMate screenshots no longer show the pointer.
   machine, ...; `--gc-sections` drops the unused); keep the SDK path one
   variable at the top of the build script, overridable from the
   environment, and rerun the new SDK's `famios_conform.py`.
+- **On a PiStorm own screen, open the smallest mode and let the Pi
+  scale** (measured on the A1200, Pi 4, VideoCore.card 2.0, 2026-12-01):
+  a full screen opened at the window's scale (3x: a 1024 x 768 16-bit
+  mode, the 672 x 768 picture copied whole into the back buffer each
+  frame, about 1 MB) took 18 ms a frame for the copy alone (up to 30:
+  writing big frames straight into the Pi's video memory through
+  `LockBitMapTagList` is slow), the flips fell to ~20 Hz, and the Pi
+  scaled the 1024 x 768 mode onto the 1920 x 1080 monitor anyway, so the
+  picture was small with black bands. The same game's own screen at 1x
+  (320 x 256, 115 KB a frame) was smooth and filled the monitor: the
+  Pi's hardware scaler does the enlarging for free. So the own screen is
+  always the smallest 16-bit mode that holds the picture at 1x; integer
+  scaling by the CPU is for a window, where a friend bitmap in the
+  card's memory written with the changed rows only and then
+  `BltBitMapRastPort` is fast.
+- **Double-buffered own screen: identical margins in both buffers.** Clear
+  both `ScreenBuffer` bitmaps to the 16-bit black (zero bytes through the
+  lock, not pen 0: on a hi/true-colour screen pen 0 is the palette's
+  colour, grey by default) *after* opening the backdrop window on the
+  screen, give that window `WA_BackFill, LAYERS_NOBACKFILL` and set
+  colour 0 black with `SetRGB32`: Intuition and layers draw into the
+  screen's own bitmap (`SB_SCREEN_BITMAP`, buffer 0) only, so any fill
+  there leaves the two buffers' borders different and the border
+  flashes at every flip (seen on the A1200).
