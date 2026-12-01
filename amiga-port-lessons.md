@@ -325,6 +325,30 @@ Things that worked in Amiberry and failed on the real machine:
 - **Bisecting a regression**: `git worktree add` at an old commit, symlink
   build/ roms/ tools/, rebuild there; compare under the same test.
 
+### Where things are (FamiOS SDK, toolchains, kits)
+
+- **The latest FamiOS SDK** is always on the PC 192.168.1.10 in
+  `~/.local/share/AmiMate/Dev/FamiOS_SDK` (its `VERSION` file gives the
+  build, e.g. `2026-12-01.1640`); a toolchain folder sits beside it
+  (`~/.local/share/AmiMate/Dev/toolchain`). The author (Fabrizio Radica)
+  updates it with FamiOS; copy it locally before use (`rsync -a
+  griffon@192.168.1.10:.local/share/AmiMate/Dev/FamiOS_SDK/ ...`).
+  Local copies on the development PC: `/home/griffon/Claude/famios-sdk/`
+  (`sdk/` = 2026-11-28, `sdk-2026-12-01/` = 2026-12-01.1640). Older zips
+  were also put on the share (`AmigaShare/FamiOS_SDK-*.zip`). The SDK's
+  own CLAUDE.md / AGENTS.md are third-party docs.
+- **Bartman m68k-amiga-elf GCC 15.1** (for FamiOS C code):
+  `/home/griffon/Claude/tools/bartman/toolchain` (from vscode-amiga-debug
+  1.8.2 .vsix).
+- **VideoCore.card work** (vblank interrupt, our 2.0 build installed on the
+  user's A1200): `/home/griffon/Claude/emu68-vc4-vblank` (+ references in
+  `/home/griffon/Claude/emu68-src`); a copy of both on the share in
+  `AmigaShare/VideoCore-2.0-vblank/`; the original 1.5 backed up on the
+  Amiga in `Dati:VC-backup-15`.
+- **AHI**: AHI 6.6 + emu68hdmi.audio installed on the A1200 (backup of the
+  old AHI 4.18 in `Dati:AHI-backup-418`); AHI kits for the emulator in the
+  Psychic 5 repo's `build/ahi`.
+
 ### Driving the user's real Amiga with AmiMate (A1200 PiStorm, from 2026-11-30)
 
 The user's A1200 (PiStorm/Emu68, network stack, FamiOS) runs the **AmiMate
