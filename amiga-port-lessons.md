@@ -893,3 +893,25 @@ wb_probe / scale_init)**:
   intuition's screens and reads the menu's state without parsing
   screenshots.
 
+
+**AHI through the Pi's HDMI under Emu68 already exists** (checked
+2026-12-01, before writing one): `emu68hdmi.audio`, Artur Jarosik
+(arczi84) with flype44, GPL-3.0-or-later, source included,
+https://github.com/arczi84/emu68-hdmi-audio (release 4.18, 05.11.2026;
+fork github.com/flype44/emu68-hdmi-audio). Pi 4 / CM4 only (BCM2711,
+HDMI0), Emu68 1.1+ with its ROM (devicetree.resource, mailbox.resource,
+gic400.library >= 1.3), 48 kHz stereo only, 16-bit or 24-bit ("HiFi"),
+normal (2 x 96 ms) or low-latency (3 x 16 ms, for games) modes, IDs
+`001f0010`-`001f0013`, up to 4 AHI clients mixed, AHIC_OutputVolume.
+How it works: it does not set up HDMI video (the firmware / VideoCore.card
+do), it programs only the HDMI0 audio side (MAI format / rate / channel
+map, CTS/N from the BVB clock read through mailbox.resource, audio
+packet config), saving and restoring those registers; legacy DMA channel
+chosen from the firmware's "get DMA channels" mask, IEC958 sub-frames
+packed by the 68k into DMA memory, one gic400 interrupt per ring segment.
+Built on Circle's BCM2711 HDMI audio code. Requires AHI 6.x (tested 6.6);
+AHI 4.18 "unverified". The jack has two too (Emu68PWM by Andreas Winkler,
+Aminet driver/audio/Emu68PWM, and its derivative audiopi), not wanted
+for our users since not every Pi has the jack. No Pi 3 (VC4) HDMI audio
+driver found. Lesson: search Aminet and GitHub forks first; the Emu68
+scene moved fast in late 2026 and much of it is not under michalsc.
