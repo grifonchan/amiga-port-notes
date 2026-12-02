@@ -109,6 +109,19 @@ Psychic 5 repository (`vibechic5`, branch `v2-proto`, folder `game/`).
   becomes a variable copied at start from an NTSC and a PAL table
   (`game/mode.s`). Auto from graphics.library's PAL flag, overridable by
   `-PAL` / `-NTSC` arguments or tooltypes.
+- **Rescaled 60 Hz logic feels less smooth than the arcade's own steps**
+  (Psychic 5, 2026-12-02, the user on a PAL A1200 with PiStorm): the PAL
+  AGA / ECS builds "run buttery like the arcade", the RTG / FamiOS builds
+  (always the NTSC tables at 60) did not, with no dropped frames. Cause:
+  rescaled speeds give uneven pixel steps (walk 1, 1, 2 instead of the
+  arcade's 1, 2, 1, 2) and the 54-in-60 parts hold still one frame in 10;
+  at 3x / 4x every pixel step is 3-4 monitor pixels. Fix: the RTG builds
+  follow the machine's PAL flag like the others; PAL = the arcade's logic
+  and values, 54 calls in 60 display frames (a frame with no tick redraws
+  the same; a press in that frame kept for the next tick), the display
+  still at 60. A `Video: NTSC / PAL` cycle in the launcher, defaulting to
+  the machine's. Exact regression runs on a PAL test machine then need a
+  forced-NTSC build switch.
 - Regression trick: a deterministic per-frame log of the player (script-fed
   input) compared byte for byte before / after a refactor proved NTSC
   unchanged across a 50-file change.
