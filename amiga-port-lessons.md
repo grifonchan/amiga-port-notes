@@ -1602,3 +1602,29 @@ on 14 processes). `emu/mainboard.py`, `capattract.py`, `capclip.py`, `capbot.py`
 - **Check end to end**: a copy of the repository with only committed files, the ROM and
   what the emulators make; run every generator; every written file equal to the
   repository's (`pack/gendata.py`: a `sitecustomize.py` hook logs every file opened).
+
+### 11e. The PC kit: skip what is done, guard what is read (Psychic 5, 2026-12-02)
+
+- **Hashes for every intermediate, not only the end products.** A reference run in a fresh
+  copy of the repository records, per part (each recording, each capture, each version's
+  generator chain), the files it writes and their SHA-256. The user's run skips a part when all
+  its files are there with those hashes; a chain of steps resumes from the first step whose
+  outputs differ. An interrupted run (hours of sound emulation) restarts where it stopped, and a
+  second version asked later costs seconds. Check first that no file is written by two parts.
+- **The guard as an audit hook** (`sys.addaudithook` in a `sitecustomize.py` put on
+  `PYTHONPATH`): the `open` event covers `open()`, `os.open` and the imports (`io.open_code`);
+  add `cpython.run_file` for the main script, which the interpreter reads itself. A read outside
+  the kit fails, so a missing source shows up at once.
+- **Blind spots**: a child started with `python3 -I` ignores `PYTHONPATH` (no guard) and is not
+  an import (modulefinder misses it): list such scripts by hand (`grep subprocess`). Folders that
+  only hold generated files are not in the kit: create the parent folder of every expected
+  output before the generators run. Python's `tempfile` probes `/tmp` (denied by a strict
+  guard; it falls back to the current folder): harmless.
+- **Test from a copy outside the repository**, with the guard, from nothing; then run again
+  (everything skipped), `--only`, the cleanup question through a real tty (`script -q -c`), a
+  wrong zip. Ask before deleting the work folder, and delete only a folder carrying the kit's
+  own marker file.
+- **Comments count**: a source that quotes the game's text in a comment is a run of the ROM in a
+  shipped file. Fine in the repository, not in the kit: reword them (romscan with 12-byte
+  windows finds them). A licence text can match a common word of the ROM ("Copyright"):
+  exclude third-party licences from that scan, by name.
