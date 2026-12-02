@@ -1454,3 +1454,47 @@ Note: AmiMate screenshots no longer show the pointer.
 - **Finding the running program in a test**: exec's `ThisTask` may be one of its helper tasks, not
   the process (FamiOS's `asio` runs a task "FamiOS sound"): look for the process in exec's
   `TaskReady` / `TaskWait` lists (`pr_CLI` -> `cli_CommandName`) as well.
+
+## 11. Shipping a port without ROM data: a generator for the end user (Cadash, 2026-11-28 / 12-01)
+
+The port is distributed without any byte of the ROM: the user runs a PC tool on his own MAME
+zip and gets the game's data files in a few minutes, without MAME. Cadash's tools are in
+`tools/extract/` of `vibedash-code` (README there), the kit for end users in
+`tools/extract/kit/` (`crea_gioco.py --roms cadash.zip`).
+
+- **Target: byte-identical output.** The generator must rebuild exactly the data of the
+  reference build made with MAME (`mkpak.py check`, `pakcmp`). Any difference is a bug, so
+  every step can be tested by comparison.
+- **PC only, pure Python + numpy**: no compiler, no C extensions (the `z80` wheel exists for
+  Linux and Windows only; ymfm / Nuked-OPM have no pip bindings). Processes with `spawn`
+  (Windows / macOS), at most 61 (Windows' limit).
+- **Sound without recordings**: emulate the sound board itself (Z80 running the ROM's sound
+  program, YM2151 ported from ymfm, the sound latch chip, the bank register) and replay what
+  the main CPU does, as recorded once in MAME: the boot sequence (Z80 reset and first command
+  at measured times), then each command at the same frame as the MAME recording script.
+  Reproduce MAME's output chain (its `-wavwrite` resampler, DAC rounding, no filters) and the
+  old cutting tool, and the WAVs come out equal to the recorded ones. Music that loops: find
+  intro and loop from long renders by waveform correlation (repeats are not bit-equal, 0.96-0.999)
+  and store the loop point beside the WAV.
+- **Graphics: a "recipe" instead of the captures.** The generators read thousands of MAME
+  states and captures (2.2 GB). Record what is really read (a traced build: numpy arrays that
+  mark every element read, via a `sitecustomize.py` hook), then store each value as **value
+  minus a prediction made from the user's ROM** (palette banks found at an address of the
+  program, tile maps from the room map at the state's camera, text characters from the
+  program, runs of 4+ words equal to the program as references). What is left is mostly zero
+  and compresses well (Cadash: 977 KB for 2.2 GB of inputs).
+- **Audit**: no 12-byte window of the recipe, the executable or the data equal to a window of
+  the ROMs (`romscan.py`, `gfx_recipe.py audit`); the last residues (text layer runs of 1-3
+  words) are subtracted byte by byte and kept as references. Quoting the game's phrases in
+  comments and docs is fine (the user's call); bytes are not.
+- **The user's own music modules** are shipped obfuscated with a key derived from the ROM
+  (`mod_pack.py`): useless without the ROM, rebuilt by the generator.
+- **The recipe must be rebuilt** whenever a generator or a build command line changes (a
+  traced build, ~7 min), then the comparison with the MAME build again: plan it before each
+  distribution, not after every change.
+- **The kit** holds only what the end user needs: list the files the generator really opens
+  (strace on it) and test the kit from a copy outside the repository with a guard that fails if
+  it reads anything from the repository or the work folders.
+- **Slow generators**: a disk cache keyed by the function's source, its arguments (arrays by
+  content, files by content) and the input state of the dicts it fills (`gencache.py`
+  `disk_memo`) made a full build about 3 times faster, byte-identical.
