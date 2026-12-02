@@ -1529,3 +1529,36 @@ zip and gets the game's data files in a few minutes, without MAME. Cadash's tool
   from a data file at run time (Cadash), or ship the executable with those ranges zeroed
   and let the generator write them back at recorded offsets (no source change; the hash of
   the whole file checks it). Icons made from the game's logo are ROM data too.
+
+### 11c. Recordings of a sound board bit-exact without MAME (Psychic 5, 2026-12-02)
+
+Psychic 5's sound board (Z80 at 5 MHz, two YM2203) emulated in Python (`emu/` of the
+Psychic 5 repository: `board.py`, `ym2203.py`, `mamewav.py`, `sndrec.py`): the logs and
+the `-wavwrite` WAVs of the MAME recording script come out **byte-identical**. What it took:
+
+- **Record the main CPU's side once, with exact times**: a Lua script logs every write of
+  the sound latch and every frame notifier call as `m.time.seconds` / `m.time.attoseconds`
+  (integers; `%.9f` is not enough to reproduce `%.6f` logs). The audio CPU's I/O writes fall
+  at whole cycles (5 MHz: 2e11 attoseconds); the latch is seen from the first cycle at or
+  after the write. Recording times only (not ROM data): 8 s of MAME for 365 s.
+- **The board's timing** (ymfm's timers in MAME): an OUT lands one cycle before the end of
+  the instruction's last access; an IRQ due within one cycle after an instruction boundary
+  is taken there. With both, all chip writes matched MAME's cycle for cycle.
+- **YM2203 in MAME 0.289** is ymfm at "medium" fidelity: one stream at clock / 12 with 4
+  outputs (FM, SSG A, B, C; the device rotates them so routes 0-2 are the SSG, 3 the FM);
+  the prescaler changes the FM rate (every 6 / 3 / 2 samples) and the SSG resampler
+  (4:3, 2:3, 1:3). A register write takes effect after the sample at floor(t x rate).
+- **The output chain**: the speaker updated 50 times a second (first update 961 samples,
+  then 960), MAME's "lofi" resampler per route (average of `1 + fs / ft` source samples,
+  4-point interpolation), the routes summed in float in their order, `int(x * 32768)`
+  clamped. The chip streams lead the resampler's source by **2 samples** (found by
+  shifting: 0 differences at 2, hundreds at 1 or 3).
+- **MAME's build matters**: CachyOS ships MAME compiled for x86-64-v4, and the compiler
+  fuses multiply-adds. Plain float32 arithmetic left 2 samples off by 1 in 240,000; the
+  pattern `fma(-s0, t0, round(s1 * t1))`, then `fma` for the other two terms and the
+  accumulation, gives 0. A generator for other users must reproduce the arithmetic of the
+  MAME build that made the reference (note its architecture), not of MAME's source alone.
+- **WAV length**: MAME stops at the first frame after the script's end time; the WAV holds
+  the samples of the last 50 Hz update before that (`48000 x T + 1` for a whole T).
+- **Speed** (scalar Python, one sample at a time): about 1.4 s per second of audio for two
+  YM2203 at 125 kHz, the Z80 0.16 s per second; parallel processes per recording.
