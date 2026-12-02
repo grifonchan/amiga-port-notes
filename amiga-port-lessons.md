@@ -1498,3 +1498,34 @@ zip and gets the game's data files in a few minutes, without MAME. Cadash's tool
 - **Slow generators**: a disk cache keyed by the function's source, its arguments (arrays by
   content, files by content) and the input state of the dicts it fills (`gencache.py`
   `disk_memo`) made a full build about 3 times faster, byte-identical.
+
+### 11b. More for the next generators (Psychic 5 plan, 2026-12-02)
+
+- **Where Cadash's pieces are** (other PC, `/mnt/SSD_1Tb/Claude/Cadash/vibedash-code/tools/extract/`):
+  `z80.py` (written from the Z80 manual, 555 lines), `ym2151.py` (ymfm port, BSD-3 notice kept;
+  numpy blocks between register writes that change something, checked bit for bit against a
+  scalar port and against ymfm in C++), `board.py` (the sound board), `sfx_rom.py` (the
+  recordings: boot emulated once, every recording restarts from a snapshot; about 0.15 s of
+  Python per second of board), MAME 0.289's "lofi" `-wavwrite` resampler ported from
+  `src/emu/resampler.cpp` (BSD-3). Against MAME: the Z80's chip writes identical value by
+  value and cycle by cycle, samples within 5 / 32768. `romscan.py`: strict 12-byte windows
+  always count, loose ones only in runs of 32+, also interleaved and byte-swapped ROM views,
+  the `dc.b/w/l` numbers of asm sources and the literals of `.py` files; with a vasm listing
+  it tells repository bytes from generated ones inside the executable.
+- **IlaMED** (the user's tracker, other PC `/mnt/SSD_1Tb/Claude/IlaMED`, GPL-2.0+) has the
+  C pieces for a converter that runs **on the Amiga**: ymfm (YM2151, YM2203, YM2612 ...),
+  DEFLATE / gzip and **zip member extraction** (`core/vgm/inflate.c`, `ila_zip_extract`),
+  the bebbo-gcc Amiga build (68020-60 + 68881), Linux and Windows builds. No Z80 yet: a Z80
+  written for a port should be made reusable and given to IlaMED too (the user's wish).
+- **Python on the Amiga is not an option** (checked 2026-12-02): Python68k
+  (rozen.itch.io/python68k, `pythonami` 0.9.0, MIT) is a Python-like subset with its own
+  VM: no bytes / bytearray, bitwise operators not documented, 32-bit ints, soft-float
+  binary32, no zlib / zipfile / struct / numpy / file seek. An Amiga-side generator is C.
+- **A generator that must give the same bytes on several machines** (PC and Amiga): no
+  floating point where a file is written (x86 doubles, the 68881's extended precision and
+  Emu68 can round differently): integer / fixed point, every output checked with a hash of
+  the reference build.
+- **Executables with ROM data inside** (`incbin` of graphics or tables): either load them
+  from a data file at run time (Cadash), or ship the executable with those ranges zeroed
+  and let the generator write them back at recorded offsets (no source change; the hash of
+  the whole file checks it). Icons made from the game's logo are ROM data too.
