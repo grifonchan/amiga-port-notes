@@ -1562,3 +1562,43 @@ the `-wavwrite` WAVs of the MAME recording script come out **byte-identical**. W
   the samples of the last 50 Hz update before that (`48000 x T + 1` for a whole T).
 - **Speed** (scalar Python, one sample at a time): about 1.4 s per second of audio for two
   YM2203 at 125 kHz, the Z80 0.16 s per second; parallel processes per recording.
+
+### 11d. MAME captures made again by emulating the main board (Psychic 5, 2026-12-02)
+
+The generators read MAME captures and bot logs (VRAM, palettes, text writes, sprite logs):
+ROM data in another form (hex text too). Instead of a recipe of residues (Cadash), the main
+board was emulated in Python and the Lua scripts rewritten: every capture comes out byte-
+identical, so nothing captured needs shipping. Worth it when the main CPU is a Z80 (the
+Python Z80 runs about 4 M instructions/s: 150 s of attract in 28 s, all 32 captures in 51 s
+on 14 processes). `emu/mainboard.py`, `capattract.py`, `capclip.py`, `capbot.py`.
+
+- **Where the frame starts**: MAME's frame notifier (`emu.register_frame_done`,
+  `emu.add_machine_frame_notifier`: same time) fires at `f x frame period`, and that is the
+  screen's vblank start (line 240 here): the screen starts at its vblank line at time 0, so
+  scanline 0 comes `(lines - vbstart) x line` cycles after power-on (16548 cycles here).
+  Found by trying the phases against `frames.txt`: 600 frames equal with the right one,
+  15-47 with the others.
+- **MAME's Z80 core (0.289) stops inside an instruction**: at the notifier the memory is
+  the one of that exact time. Run the instruction across the edge whole, but if its write
+  lands at or after the edge give the notifier the memory from before it, then put the
+  notifier's own writes over the instruction's. A write exactly at the edge time is not seen.
+  Write times: MAME's write tap time = our `t_acc` (one cycle after the sound board's OUT).
+- **Inputs from Lua**: `field:set_value` from `emu.register_frame_done` counts at once;
+  from `emu.add_machine_frame_notifier` only from the next frame (the frame's input update
+  runs between the two kinds of callbacks). The same script logic gave a capture one frame
+  off until this was modelled per API.
+- **IM 0 with a vector**: `set_input_line_and_vector(0, HOLD_LINE, 0xd7)` on a Z80 that
+  never sets IM: an RST from the bus, 13 cycles (2 for the acknowledge + 11), the line held
+  until taken.
+- **The bot's randomness**: Lua 5.4's `math.random` is xoshiro256** with
+  `randomseed(n)` = state {n, 0xff, 0, 0} and 16 discards, and `random(m, n)` projects by
+  masking to the next 2^k - 1 and retrying; checked against `lua5.4`.
+- **Old captures' parameters**: a capture made weeks ago with other seeds / options does
+  not match the script's defaults. The session logs (`~/.claude/projects/*/*.jsonl`) keep
+  the exact commands: grep them for the output file name.
+- **A file the user edited** (a font sheet made from the ROM, then retouched by hand):
+  keep the tool that made the original, and ship only the points where the user's file
+  differs, at the points the generator samples.
+- **Check end to end**: a copy of the repository with only committed files, the ROM and
+  what the emulators make; run every generator; every written file equal to the
+  repository's (`pack/gendata.py`: a `sitecustomize.py` hook logs every file opened).
