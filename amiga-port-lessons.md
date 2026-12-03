@@ -1628,3 +1628,14 @@ on 14 processes). `emu/mainboard.py`, `capattract.py`, `capclip.py`, `capbot.py`
   shipped file. Fine in the repository, not in the kit: reword them (romscan with 12-byte
   windows finds them). A licence text can match a common word of the ROM ("Copyright"):
   exclude third-party licences from that scan, by name.
+
+### 11f. The converter in C for AmigaOS: a freestanding build that really starts (Psychic 5, 2026-12-03)
+
+The kit's Python generators ported to C (`conv/` in Psychic 5, `p5conv`) and built three ways: Linux gcc, Windows `zig cc -target x86_64-windows-gnu` (tested under Wine), AmigaOS with Bartman's m68k-amiga-elf GCC, `-ffreestanding -nostdlib`, our own little libc (`rt.c`: memory list, dos.library files, vsnprintf, qsort, libgcc's 64-bit divide / multiply helpers) and `elf2hunk`.
+- **Port byte for byte, not "close"**: every output compared with the Python one (sha256 against the kit's manifest). What bit: Python's dict order (use insertion-ordered tables), stable `sorted` with `reverse` / key ties, `//` and `%` floor semantics, *negative indexes* (Python reads from the end where the 6502/Z80 table pointer falls below the bank: emulate the wrap, or C reads garbage / crashes), products past 2^63 (compare with a 128-bit helper; m68k GCC has no `__int128`), `min()` taking the first minimum in the dict's iteration order (interleaved keys like `i, i+64` matter). Built with `-fwrapv` so overflow wraps as numpy's int64.
+- **The entry point must be the first byte of the first hunk**, and with `-ffunction-sections` it is not by default: GNU ld's default script places `.text.unlikely`, `.text.exit`, `.text.startup` (gcc puts `main` there at -O2) *before* plain `.text`, and a function called `exit` lands in `.text.exit`. The executable then began with `exit()`: Software Failure 8000 0007 (TRAPV: executing garbage) before printing anything. Fix: `_start` in `.section .text.unlikely._start,"ax"` and `start.s` first on the link line; check with `objdump -d file.elf | head`.
+- **The CLI gives 4 KB of stack**: switch to your own (exec `StackSwap`, LVO -732) in assembly, around `main`, and make `exit()` come back through it (save SP after the swap; `exit` restores it, swaps back, frees the stack). Never swap stacks in C code that keeps locals SP-relative.
+- **`failat 21`** at the top of a test startup-sequence: a usage message's return code 10 otherwise stops the script before its end mark.
+- Text input: make `read_file` always 0-terminate (a parser ran past the end and read one entry too many).
+- Folders: `p5_listdir` = POSIX `opendir`, Windows `FindFirstFileA`, AmigaOS `Lock` / `Examine` / `ExNext` with `AllocDosObject(DOS_FIB)`.
+- Speed: the whole sound chain is minutes in C instead of 40+ in Python; a version's whole generator chain is about 1 s on a PC.
