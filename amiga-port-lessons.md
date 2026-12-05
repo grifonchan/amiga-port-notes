@@ -1203,6 +1203,30 @@ of the CPU gone, gaps of 5-18 ms spaced by multiples of 16.87 ms (the
   stolen CPU with a spinning probe before blaming the game, and look at the
   gap spacing (whose clock) and length (whose phase).
 
+**The HVS takes a frame buffer address only at the frame start: VideoCore
+flips do not tear (05-12-2026, A1200, Pi 4, VideoCore.card 2.0, measured
+with `vc4-study/hvslatch` run through AmiMate).** VideoCore.card's
+SetPanning writes the new address (ptr0) into the display list in use at
+any line; Linux's vc4_plane_async_set_fb suggested the HVS might take it at
+once (a torn frame). Measured: `POKE` (each frame, ptr0 + 64 rows written
+mid-frame, put back in the blank) 0 of 114 frames took it mid-frame;
+`CONTROL` (ptr0 + 64 rows written in the blank, kept one frame) 10 of 10
+frames started exactly 64 rows lower. The HVS copies ptr0 into its own
+context word (the next one, which it walks line by line) at the plane's
+first line; a write after that waits for the next frame. So a blank-time
+"queued flip" is not needed for tearing.
+- The HVS line counter (SCALER_DISPSTAT1 bits 11-0) does *not* stay on the
+  display height for the whole blank: the HVS composes about 15 us a line,
+  ahead of the pixelvalve, and waits on its last line only ~140 us of a
+  16.7 ms frame (0.85%); then line 0 of the next frame. Bit 30 is set
+  while it waits, bit 29 while a line is being composed. A busy-wait for
+  "line >= height" has a 140 us window (VideoCore 1.5's vsync.c relies on
+  it; 2.0 uses the vblank interrupt).
+- The user's HDMI mode was 1680x1050: the 1920x1080 Workbench is scaled
+  by the HVS to 1680x945 at y 52 (plane "scaled": pos1 03b10690, pos2
+  04380780). Read the display list (DISPLIST1 at $F2400024, list at
+  $F2404000 on VC6) before assuming the output size.
+
 ## 10. A FamiOS version (C shell on the FamiOS core, asm engine; Psychic 5 `gamefami/`, 2026-12-01)
 
 FamiOS (a desktop on AmigaOS 3.2 + RTG; its SDK is Apache-2.0) wants every
