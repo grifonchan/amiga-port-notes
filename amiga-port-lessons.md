@@ -355,6 +355,33 @@ Things that worked in Amiberry and failed on the real machine:
   screenshots; a mailbox at a fixed chip address with frame counters, state
   and an input word lets a Python script drive the game frame by frame
   (`game/play.py`, `game/run.sh`). `sleep` steps for after-exit checks.
+- **Amiberry is built on SDL3 now (2026-12-06, GrimSky intro)**: the
+  disk audio driver ignores SDL2's `SDL_DISKAUDIOFILE` and writes
+  `sdlaudio.raw` into the current directory (two parallel runs then share
+  one file). Set `SDL_AUDIO_DISK_OUTPUT_FILE` (SDL3) as well, and start
+  each run in its own directory (`grimsky-intro-asm/test/abrun.py`).
+- **IPC `GET_COPPER_STATE`** returns COP1LC / COP2LC: with `READ_MEM` it
+  dumps another program's copper list (display window, fetch, scroll), e.g.
+  to match the exact screen position of a reference build.
+- **Several headless Amiberry at once (2026-12-06, GrimSky intro)**: they
+  raced for the same Xvfb display number and the same IPC socket name
+  (`$XDG_RUNTIME_DIR/amiberry.sock`, `amiberry_1.sock`, ...). A test then
+  read memory from *another* run's emulator and got garbage numbers. Give
+  each run its own `XDG_RUNTIME_DIR` (a folder under the run's output) and
+  let Xvfb pick the display with `-displayfd` (`grimsky-intro-asm/test/abrun.py`,
+  class `Machine`).
+- **CIA TOD as a profiler** (the CIA-B counter counts HSYNC = raster lines):
+  read high, middle, low byte, and repeat until two reads agree. A single
+  read was sometimes 256 off (the middle byte taken across a carry), which
+  showed up as a "negative" time.
+- **Measure decode cost per frame, not in total**:
+  - The first decoder (a 68000 at 7 MHz, Rice-coded 8-bit audio) refilled
+    a 512-byte buffer in one go: up to 399 raster lines, more than a whole
+    frame.
+  - The new design decodes a fixed slice each frame (256 samples) into a
+    pending buffer, with a block-wise inner loop: 77 lines on average, 179
+    at most (about 0.3 to 0.7 lines a sample). That fits even a 262-line
+    NTSC frame.
 - **MAME Lua** for the arcade side: per-frame RAM logs, captures of screens
   (`register_frame_done` works with `-video none`), snapshots, RAM pokes to
   reach states (time up, game over, a given score). Always pass an empty
@@ -478,6 +505,11 @@ do the work, `.close()`; retry the connection a few times (it may answer
 - Clobbered registers after a helper call (a `bsr` that sets d0) silently
   aborted a sequence; reload loop variables after calls.
 - `pkill -f PATTERN` matches the shell running it: use exact PIDs.
+- **`move.l $dff004` (VPOSR + VHPOSR) is two word reads**: from line 255 to
+  256 it can return V8 = 0 with V7-0 = 0, a false line 0 (GrimSky intro,
+  2026-12-06: a beam wait that treated "line went down" as a new frame
+  returned twice per frame and the intro ran at double speed). Read twice
+  until both agree before comparing lines.
 
 ## 8. More lessons from the Cadash port (A1200 AGA, 7 planes, NTSC 60 Hz)
 
@@ -1226,6 +1258,64 @@ first line; a write after that waits for the next frame. So a blank-time
   by the HVS to 1680x945 at y 52 (plane "scaled": pos1 03b10690, pos2
   04380780). Read the display list (DISPLIST1 at $F2400024, list at
   $F2404000 on VC6) before assuming the output size.
+
+### 9c. An RTG layer under an existing AGA engine without rewriting it (Cadash, 2026-12-06)
+
+Cadash's AGA engine (72k lines, copper lists, blitter queue, ptplayer) got a
+system-friendly RTG shell as an assembly option (`-DRTG`) of the same sources;
+the AGA build stays byte-identical without the option (checked by md5 after
+every edit). What made it cheap:
+- **Shadow register blocks**: `CUSTOM equ rtg_cust` and `CIAB equ rtg_ciab`
+  (512 bytes and 4 KB in fast RAM) under the option. Every write the engine
+  makes to DMACON, INTENA, INTREQ, COP1LC, colours, POTGO, Paula and the CIA-B
+  timers lands there, harmless with the OS running, with no edit at the ~150
+  sites. Only the blitter code (a handful of routines) uses `$dff000` for real;
+  the blit queue runs synchronously (no blit interrupt). Reads that matter are
+  fed into the shadow by the display task (JOY0DAT, JOY1DAT, POTGOR each frame).
+- **Balance the takeover**: every `Forbid` in the engine was immediately
+  followed by `take_over`, so the RTG `take_over` starts with `Permit`; the RTG
+  `give_back` does nothing to the OS.
+- **A display process** (dos `CreateNewProc`, priority above the game) owns
+  the screen, window, timer and IDCMP (signals belong to the task that made the
+  ports), runs the old vertical-blank interrupt's work on an E-clock grid, and
+  presents. The game's beam waits keep working with a **virtual beam**:
+  `VPOSR` computed from the next deadline of that grid.
+- **A software Paula** in the AHI sound hook plays the shadow `AUDx`
+  registers with Paula's rules (DMA on latches LC/LEN and raises the channel's
+  INTREQR bit; the block's end reloads the current LC/LEN with the bit again);
+  ptplayer runs unchanged in the hook, its tick counted in output samples from
+  `mt_curcia`, its TimerB two steps done right after the tick. Two traps: a
+  DMACON shadow word loses earlier writes, so ptplayer's channel-off writes are
+  OR-ed into a pending word (macro), and its `INTENA $4000/$C000` locks become
+  Forbid + a lock counter the hook honours (the tick is delayed 32 samples).
+- **A compositor of the AGA picture** (copper list + planes + sprites ->
+  RGB565) is fine as a first step in the emulator (9 ms a frame on the
+  emulated 040) but not on a PiStorm: measured 38 ms a frame on average, 100
+  ms at worst on the real A1200 (it reads the planes from chip RAM over the
+  bus). The RTG picture must be drawn in fast RAM.
+- **Keep the display task from starving the game**: a higher-priority display
+  task whose work does not fit the frame never sleeps (the timer deadline is
+  always past), and the game below it barely runs (the attract's countdown
+  went visibly slower on the real machine). Cap its work (after a draw of
+  length D, no draw for D) and make the virtual beam follow the time grid even
+  when the task is late (`(now - deadline) mod frame`).
+
+**An AGA engine kept for the RTG version: its "chip" in fast RAM and a software blitter (Cadash t258, 06-12-2026,
+A1200 Pi 4, measured).** Reading chip RAM over the PiStorm costs ~1.2 us a word, ~1.5 us a long (256 KB: 155 /
+97 ms; writes 38 ms; fast->fast 0.1 ms). A compositor reading ~75 KB of bitplanes a frame cannot go under ~25 ms
+however it reads. With the system alive nothing needs the chip: assemble the engine's `_c` sections as plain
+ones, run each blit (queue and direct ones) at once in a CPU blitter (minterm via 3 nested selects, A/B shifts
+carried across rows, FWM/LWM, BLTxDAT for unused channels, descending, fill): compositor 31 -> 1.4 ms, native
+render 7.5 -> 1.7 ms (it read HUD and tables from chip too).
+- **No exact-line waits on a virtual beam.** An AGA `waitvbl`/`waitline` spinning for one exact line (63 us) misses
+  it whenever the task is switched out there (display task, sound, system) and loses a whole frame: 2.4 vblanks
+  a picture at 9.5 ms of work. Wait for the next point of an E-clock grid instead, return at once when late,
+  and give the frames passed to the logic as catch-up steps. Do not mix the E-clock grid with a vblank counter
+  advanced by another task (late when it sleeps in a flip) in one time value.
+- **Never raise the game above 0 while any spin-wait is left**: after a pri-1 variant with one leftover exact-line
+  wait (up to a frame each loop) AmiMate stopped answering (TCP reset, ping fine; cause not proven: in the
+  emulator a pri-0 Echo/Wait loop got 87 of ~160 ticks with it, 152 without the wait, 162 at pri 0). Sleep with timer.device (UNIT_WAITECLOCK, a port of the game's own task) to ~1 ms
+  before the deadline, spin only the rest; sleeping alone did not change the late loops at pri 0.
 
 ## 10. A FamiOS version (C shell on the FamiOS core, asm engine; Psychic 5 `gamefami/`, 2026-12-01)
 
