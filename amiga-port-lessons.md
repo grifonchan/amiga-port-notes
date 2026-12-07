@@ -1317,6 +1317,18 @@ render 7.5 -> 1.7 ms (it read HUD and tables from chip too).
   emulator a pri-0 Echo/Wait loop got 87 of ~160 ticks with it, 152 without the wait, 162 at pri 0). Sleep with timer.device (UNIT_WAITECLOCK, a port of the game's own task) to ~1 ms
   before the deadline, spin only the rest; sleeping alone did not change the late loops at pri 0.
 
+**Screens outside the game for RTG: replay the arcade's video RAM, not the AGA pictures (Cadash t258, 07-12-2026,
+bench).** With per-frame MAME dumps of the video chip state (tilemaps, scroll and rowscroll, sprite list,
+palette, text characters) the attract can be rebuilt at full width exactly: store per step only what changed
+(cells as pre-flipped 8x8 indices deduplicated in a table + colour, text cells as the raw word plus changed
+characters, rowscroll and palette as runs, the sprite list when it changes), keep the BG layers in fast RAM as
+512x512 pen bitmaps and compose like MAME (bottom opaque, top transparent, sprites, text) through a pen->card
+colour LUT. Cadash: 7 scenes, 1758 steps, 1.7 MB; a Python copy of the player compared with the dump renders
+gave 0 different pixels on every step. Fades that look like palette work may be character rewrites (Cadash: the
+whole text layer is one character whose pixels change): encode characters, not rasterised cells (2 MB -> 0.3 MB).
+Dynamic content (high-score names, port credits) goes in as cells or sprite images written by the game, with the
+arcade's own cells removed from the stream. Keep the AGA sequence code only to know which scene and step to show.
+
 ## 10. A FamiOS version (C shell on the FamiOS core, asm engine; Psychic 5 `gamefami/`, 2026-12-01)
 
 FamiOS (a desktop on AmigaOS 3.2 + RTG; its SDK is Apache-2.0) wants every
