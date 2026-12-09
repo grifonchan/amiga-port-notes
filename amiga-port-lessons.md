@@ -319,7 +319,7 @@ Things that worked in Amiberry and failed on the real machine:
   line on, before any write to the screen memory. Also: do not give the
   system back at all when nothing needs loading (a cache check that treated
   0-byte files as missing made it happen at every scene change).
-- **A stray write only on the real machine (Cadash, 2026-12-01, NOT solved)**: on the
+- **A stray write only on the real machine (Cadash, 2026-12-01; cause found 2026-12-09, see the next point)**: on the
   PiStorm the credit screen's copper list had its colour MOVEs overwritten (80 bytes of
   `$FF`, or ~290 bytes of zeros) at every start, never in Amiberry (cycle-exact, fast CPU,
   chip pre-filled with random values), not with the system's drivers (also with no
@@ -348,6 +348,22 @@ Things that worked in Amiberry and failed on the real machine:
     blitter interrupt really gets lost there. This did not remove the stray write.
   - Kept as a plaster: a pristine copy of the copper list taken at start-up, put back
     each time the screen opens. To be looked at again with an RTG version.
+- **Never write COP1LC / COPJMP (or any custom pointer register) from the CPU while the
+  blitter works** (Cadash, 2026-12-09, the cause of the point above). On the real A1200
+  (PiStorm; probably stock too) the D pointer of the running blit can be replaced by the
+  value written: the blit goes on at the copper list's address. Amiberry does not
+  reproduce it (cycle-exact too). Symptoms: copper lists and hunk headers overwritten with
+  pieces of graphics, a blit that "continues" from the start of a copper list (Cadash: the
+  black of a plane, `$FFFF` rows 80 bytes wide with the screen's modulo, from `cop_black`
+  with the 8 words left in the row; background tiles in the selection list).
+  Proved with a diagnostic build: the CPU checked each blit's last word at its end, and
+  every wrong blit had a COP1LC write from the vertical blank while BBUSY was set; in
+  Amiberry 13% of those writes hit a running blit with no damage.
+  Fix: in the vertical blank write COP1LC (and strobe COPJMP1) only when the list changes,
+  and only with the blitter idle (short bounded wait, else retry at the next vblank); every
+  other CPU write of COP1LC / COPJMP1 goes through a helper that disables interrupts (no
+  queued blit can start), waits for BBUSY = 0, writes. Bitplane / sprite pointers only
+  from copper lists. After that, 3 runs on the A1200 clean.
 
 ## 6. Tooling that paid off
 
