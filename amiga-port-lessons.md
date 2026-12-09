@@ -426,8 +426,11 @@ Things that worked in Amiberry and failed on the real machine:
   `/home/griffon/Claude/tools/bartman/toolchain` (from vscode-amiga-debug
   1.8.2 .vsix).
 - **VideoCore.card work** (vblank interrupt, our 2.0 build installed on the
-  user's A1200): `/home/griffon/Claude/emu68-vc4-vblank` (+ references in
-  `/home/griffon/Claude/emu68-src`); a copy of both on the share in
+  user's A1200): since 10-12-2026 its own project **VideoCorePi3** on .10,
+  `/mnt/SSD_1Tb/Claude/VideoCorePi3` (full history; branch `vblank` = the
+  A1200 build, `pi3` = Pi 3 support + HDMI audio for the Pi 3; references in
+  its `ref/`). The old folder `/home/griffon/Claude/emu68-vc4-vblank` (+
+  `/home/griffon/Claude/emu68-src`) stays on .11 as a copy; a copy of both on the share in
   `AmigaShare/VideoCore-2.0-vblank/`; the original 1.5 backed up on the
   Amiga in `Dati:VC-backup-15`.
 - **AHI**: AHI 6.6 + emu68hdmi.audio installed on the A1200 (backup of the
