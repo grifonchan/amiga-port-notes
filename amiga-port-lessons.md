@@ -1781,3 +1781,47 @@ The kit's Python generators ported to C (`conv/` in Psychic 5, `p5conv`) and bui
 - Text input: make `read_file` always 0-terminate (a parser ran past the end and read one entry too many).
 - Folders: `p5_listdir` = POSIX `opendir`, Windows `FindFirstFileA`, AmigaOS `Lock` / `Examine` / `ExNext` with `AllocDosObject(DOS_FIB)`.
 - Speed: the whole sound chain is minutes in C instead of 40+ in Python; a version's whole generator chain is about 1 s on a PC.
+
+## 12. A shared intro and a notice page in front of a port (Psychic 5, 2026-12-09)
+
+The user's GRIMSKY intro (`grimsky-intro-asm`, a separate repository) and a
+Cadash-style notice page, put in front of all five Psychic 5 versions
+(AGA 128, AGA 256, ECS, RTG, FamiOS, and the WHDLoad builds).
+
+- **Include the intro module unchanged**, from its own folder (never copied
+  into the game's repository; an env var moves it, and the build goes on
+  without the intro, with a warning, if the folder is missing). Use its
+  decoders, data and copper template; write the per-frame step in the game
+  (one small include), so the game owns timing, keys and quitting.
+- **One executable for PAL and NTSC**: the module had one timeline per
+  build. A small script generates both timelines with their own labels
+  (`gs_tl.i`) and the game picks one at run time from its own mode.
+- **Once per launch**: a flag set after the first run; the attract loop,
+  the "new game" key and the game over go straight to the title. No intro
+  in exact-replay test builds (they compare logs from frame 0).
+- **Chipset versions, no extra chip RAM**: run it after the machine is
+  taken and before the game's init, with image, copper list, empty sprite
+  and the whole thunder sample inside the game's screen buffers (offsets
+  checked against their size at assembly time), cleared afterwards. Paula
+  plays the sample by itself on one channel, interrupts off; keys read from
+  the CIA-A like the game's poll. Keep the LOADING screen up until the
+  intro's image and sample are decoded.
+- **WHDLoad**: the intro grew the 256-colour executable past ExpMem by
+  27 KB. Measure the largest ExpMem the smallest target still grants (A600,
+  4 MB fast: $2E0000) and raise the slave's ExpMem inside that ($2A0000 ->
+  $2B0000), then rerun every WHDLoad test on that machine.
+- **RTG / FamiOS**: the 224-wide frame crops a 256-wide intro image by 16 px
+  a side (fine if the logo is centred). Play its sample as a **raw effect
+  of the game's own mixer** (a reserved key-on value, its own stream), so it
+  goes out through Paula, AHI or FamiOS's audio with no second audio path;
+  grow the chip effect buffer that Paula reads to fit it.
+- **Notice page, fixed N seconds, not skippable**: still read the keys each
+  frame and latch the quit keys (F10, Ctrl+Q), quitting when the page ends;
+  skip the page if the user quit during the intro. Draw it in the **game's
+  own font** from a tiny generated blob (32 colours, the 8x8 glyphs used,
+  item positions), so every version shows the same page from one generator
+  (and its C twin in the converter); the text must fit the narrowest
+  screen (28 columns at 224 px). On NTSC 240 lines show rows 8-247 of a
+  256-line page. Show a PNG of the page to the user before coding it.
+- **Keep build helpers out of git-ignored folders** (`tools/` was ignored
+  here): a helper that every build.sh calls has to be committed.
