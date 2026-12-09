@@ -38,6 +38,10 @@ qui, si fa commit e push, e sull'altro PC un `git pull`
   possono cambiare dove l'Amiga lo chiede). Un progetto può decidere
   diversamente nel suo CLAUDE.md.
 - Le stime di cicli sono a tavolino finché un prototipo non le misura.
+- **Il kit per l'utente finale (che crea i dati dalla sua ROM) si fa solo per PC**
+  (Linux, Windows): un kit che gira sull'Amiga è infattibile, il suono emulato
+  (Z80 + FM) chiede più di un giorno di calcolo anche su un PiStorm (vedi
+  `amiga-port-lessons.md` 11f). Abbandonato in Psychic 5 il 09-12-2026.
 
 ## I due PC
 

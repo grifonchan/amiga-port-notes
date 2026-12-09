@@ -1781,6 +1781,7 @@ The kit's Python generators ported to C (`conv/` in Psychic 5, `p5conv`) and bui
 - Text input: make `read_file` always 0-terminate (a parser ran past the end and read one entry too many).
 - Folders: `p5_listdir` = POSIX `opendir`, Windows `FindFirstFileA`, AmigaOS `Lock` / `Examine` / `ExNext` with `AllocDosObject(DOS_FIB)`.
 - Speed: the whole sound chain is minutes in C instead of 40+ in Python; a version's whole generator chain is about 1 s on a PC.
+- **Verdict (2026-12-09): a kit that runs on the Amiga is not feasible; abandoned.** Even in C, with the per-sample 64-bit maths removed, the sound recordings (emulated Z80 + YM2203 FM synthesis, 228 recordings) take more than a day on a PiStorm Pi 4 (about 140 s per 20 s of sound), far more on a 68030 / 68060. The graphics chains alone would be fine, but the sound is not optional. Ship the end-user kit for PC only (Linux, Windows; macOS via the same C or Python) and let Amiga users run it there, copying the folders over. Do not start an Amiga build of a generator that emulates a sound board.
 
 ## 12. A shared intro and a notice page in front of a port (Psychic 5, 2026-12-09)
 
