@@ -386,6 +386,26 @@ Things that worked in Amiberry and failed on the real machine:
   each run its own `XDG_RUNTIME_DIR` (a folder under the run's output) and
   let Xvfb pick the display with `-displayfd` (`grimsky-intro-asm/test/abrun.py`,
   class `Machine`).
+- **A private Amiberry must not touch the user's settings (Psychic 5, 2026-12-10)**: a test that
+  needs Amiberry's own settings (`amiberry.conf`: `rom_path`, `whdboot_path`...; e.g. `--autoload
+  game.lha` through the WHDBooter) was given its own folders with `AMIBERRY_HOME_DIR`,
+  `AMIBERRY_CONFIG_DIR` and `AMIBERRY_DATA_DIR`. Amiberry 8.5 took that `amiberry.conf` for an old
+  file to migrate: it moved it into the user's `~/.config/amiberry` (a "Legacy Migration Backups"
+  folder) and saved the user's `amiberry.conf` again. Isolate the whole run instead: `HOME`,
+  `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` all under the test's folder, the settings in
+  `$HOME/.config/amiberry/amiberry.conf`; and check the user's `~/.config/amiberry` and
+  `~/.local/share/amiberry` are unchanged at the end (a hash before and after; Psychic 5
+  `whdload/lhatest.sh`). Back up the user's file before the first try of anything new. The
+  `--config file.uae` runs (`game/run.sh`) never wrote there.
+- **Amiberry's WHDBooter, the model for THEA500 Mini / THEA1200 (Psychic 5, 2026-12-10)**: from
+  its source (`amiberry_whdbooter.cpp`): an archive not in `whdload_db` gets the A1200 (68020,
+  8 MB fast) if its file name contains "AGA" or "CD32" (case-sensitive), else from the slave's
+  flags (`ReqAGA`, `Req68020`); without the A600 Kickstart in the ROM folder everything gets the
+  A1200. The slave is found anywhere in the archive. WHDLoad must be the file `WHDLoad` in the
+  WHDBooter's folder (it is not in `boot-data.zip`), the Kickstart given with `-r`. A slave
+  without `ReqAGA` (so that it also runs on ECS) should ship as `Name_AGA.lha`. Stored LHA
+  (`-lh0-`, level 2 headers) is enough and easy to write (Psychic 5 `make_game.py` lha_store);
+  `7z t` checks it.
 - **CIA TOD as a profiler** (the CIA-B counter counts HSYNC = raster lines):
   read high, middle, low byte, and repeat until two reads agree. A single
   read was sometimes 256 off (the middle byte taken across a carry), which
