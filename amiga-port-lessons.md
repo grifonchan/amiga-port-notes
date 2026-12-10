@@ -588,6 +588,21 @@ measurements and the history are in its `docs/LIVELLO5.md`.
   and, above a threshold, draw the off-screen margin tiles in the next frame (the visible ones always now).
 - **Large-memory Amiga accelerators (PiStorm)** are worth emulating with a fast CPU and a large Z3 fast area
   for tests; cache files in fast RAM sized by AvailMem and free the caches at exit.
+- **Error exits free memory exactly like the normal exit.** A port usually has several ways out before the
+  game runs (data missing, bad data, not enough memory, screen not opened); each tends to get its own cleanup,
+  written once and never updated, so memory added later to the start-up leaks on every failed launch. Watch
+  for allocations made *implicitly* (a cache or pack filled at the first file open, a buffer allocated on first
+  use): they happen earlier than they look. Keep one release routine for all exits, each part safe to call
+  when nothing was allocated.
+- **Test for leaks with repeated launches, not one**: a Shell script that launches the game several times in a
+  row with `Avail` before and after each (`FailAt 21` so it goes on after RC 20), both for normal quits and
+  for every failure that can be provoked (data removed, fast RAM taken by a test hog). Free RAM must stay the
+  same from the second launch on. A drop after the first launch only is not a leak: libraries and devices
+  loaded from disk stay resident until expunged.
+- **A memory check at start must allow for a restart in the same process** (a restart key that re-runs start-up
+  without leaving): the second start sees less free RAM than the first, by the libraries the first run left
+  resident, so a machine that just passed the check fails it on restart. Lower the threshold on a restart by
+  that amount. A test that wastes RAM to sit exactly at the limit must waste it only on the first start.
 - **Measure the arcade's camera, don't derive it from the screen layout** (Psychic 5, 2026-11-30): log the
   scroll registers and the player's sprite every frame of the attract demo in MAME and compare them frame by
   frame with the port's camera (an extra column in the demo log). Three things a "follow the player" camera
